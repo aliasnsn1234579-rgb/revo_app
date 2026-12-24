@@ -50,11 +50,21 @@ main:has(.feed){padding-bottom:0}main:has(.feed) h1{display:none}
 .info div{display:flex;gap:8px;align-items:center}.info button{width:auto;padding:4px 14px;background:#0006;border:1px solid #fff}
 .pop{position:fixed;z-index:5;font-size:80px;pointer-events:none;transform:translate(-50%,-50%);animation:pop .8s forwards}
 @keyframes pop{40%{transform:translate(-50%,-70%) scale(1.2)}to{transform:translate(-50%,-130%);opacity:0}}
+#stories{display:flex;overflow-x:auto;border-bottom:1px solid #2a1248}
+#stories .story{flex:none;width:80px;padding:8px;overflow:hidden;white-space:nowrap}
+#stories .av{border-color:#8340d6}#stories .none .av{border-color:#333}
+#sv{position:fixed;inset:0;z-index:8;background:#000;display:none;max-width:470px;margin:auto;touch-action:none}
+#sv>img,#sv>video{width:100%;height:100%;object-fit:contain}
+.sh{position:absolute;top:env(safe-area-inset-top,0px);inset-inline:0;padding:10px;display:grid;gap:8px}
+.seg{display:flex;gap:4px}.seg i{flex:1;height:3px;background:#fff4}.seg i.done{background:#fff}
+.sh div:last-child{display:flex;gap:8px;align-items:center}.sh button{width:auto;background:#0006;border:0}.sh .x{margin-inline-start:auto}
 </style>
 </head>
 <body>
 <main id="app"><h1>REVO</h1></main>
 <nav id="nav"></nav>
+<div id="sv"></div>
+<input id="storyFile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden onchange="addStory(this)">
 <div id="msg" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -225,8 +235,9 @@ async function feed() {
   const none = '<p class="box">ما في منشورات لسا.</p>';
   if (at === 'me' || at === 'user') return profilePage(at === 'me' ? me.id : viewId, r.data, none);
   $('app').innerHTML = `<div class="top"><button aria-label="الإشعارات" onclick="soon()">${I(icon.heart)}</button><h1>REVO</h1><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
-    ${at === 'home' ? `<button class="story" onclick="soon()"><span class="av">${I(icon.plus)}</span>قصتك</button>` : ''}
+    ${at === 'home' ? '<div id="stories"></div>' : ''}
     ${r.data.map(card).join('') || none}`;
+  if (at === 'home') loadStories();
 }
 
 async function profilePage(id, posts, none) {
@@ -362,6 +373,78 @@ document.addEventListener('click', e => {
   document.querySelectorAll('video, audio').forEach(m => m.pause());
   media.play().catch(() => say('ما قدر يشتغل المقطع'));
 });
+
+let groups = [], gi = 0, si = 0, st = 0, x0 = 0;
+
+async function loadStories() {
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const r = await db.from('stories').select('*, profiles(username, avatar_url)').gt('created_at', since).order('created_at');
+  if (r.error) return say(r.error.message);
+  const bar = $('stories');
+  if (!bar) return;
+  const map = new Map();
+  r.data.forEach(x => { if (!map.has(x.user_id)) map.set(x.user_id, []); map.get(x.user_id).push(x); });
+  groups = [...map.values()].sort((a, b) => (b[0].user_id === me.id) - (a[0].user_id === me.id));
+  const mine = groups[0]?.[0].user_id === me.id;
+  bar.innerHTML = `<button class="story none" onclick="$('storyFile').click()"><span class="av">${I(icon.plus)}</span>أضف قصة</button>` +
+    groups.map((g, i) => `<button class="story" onclick="show(${i},0)">${face(g[0].profiles?.avatar_url)}${mine && i === 0 ? 'قصتك' : esc(g[0].profiles?.username)}</button>`).join('');
+}
+
+async function addStory(input) {
+  const f = input.files[0];
+  input.value = '';
+  if (!f) return;
+  if (f.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
+  say('عم ننشر القصة، استنى…');
+  const path = `${me.id}/story-${Date.now()}.${f.name.split('.').pop().toLowerCase()}`;
+  const up = await db.storage.from('media').upload(path, f);
+  if (up.error) return say(up.error.message);
+  const r = await db.from('stories').insert({
+    media_url: db.storage.from('media').getPublicUrl(path).data.publicUrl,
+    is_video: f.type.startsWith('video')
+  });
+  if (r.error) return say(r.error.message);
+  say('انتشرت القصة');
+  loadStories();
+}
+
+function shut() { clearTimeout(st); $('sv').style.display = 'none'; $('sv').innerHTML = ''; }
+
+function show(g, i) {
+  clearTimeout(st);
+  if (g < 0) g = 0;
+  if (g >= groups.length) return shut();
+  gi = g; si = i;
+  const list = groups[g], x = list[i];
+  $('sv').style.display = 'block';
+  $('sv').innerHTML = `${x.is_video ? `<video src="${esc(x.media_url)}" autoplay playsinline></video>` : `<img src="${esc(x.media_url)}" alt="">`}
+    <div class="sh"><div class="seg">${list.map((_, k) => `<i class="${k <= i ? 'done' : ''}"></i>`).join('')}</div>
+    <div>${face(x.profiles?.avatar_url)}<b>${esc(x.profiles?.username)}</b><button class="x" onclick="shut()" aria-label="إغلاق">✕</button>
+    ${x.user_id === me.id ? `<button onclick="removeStory(${Number(x.id)})">حذف</button>` : ''}</div></div>`;
+  const media = $('sv').firstElementChild;
+  const wait = () => { clearTimeout(st); st = setTimeout(next, 5000); };
+  if (x.is_video) {
+    media.onended = next;
+    media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
+  } else if (media.complete) wait();
+  else media.onload = () => { if (media.isConnected) wait(); };
+}
+function next() { si + 1 < groups[gi].length ? show(gi, si + 1) : show(gi + 1, 0); }
+function prev() { si > 0 ? show(gi, si - 1) : show(gi - 1, 0); }
+async function removeStory(id) {
+  const r = await db.from('stories').delete().eq('id', id);
+  if (r.error) return say(r.error.message);
+  shut();
+  loadStories();
+}
+$('sv').onpointerdown = e => { x0 = e.clientX; };
+$('sv').onpointerup = e => {
+  if (e.target.closest('button')) return;
+  const d = e.clientX - x0;
+  if (Math.abs(d) > 50) return show(gi + (d > 0 ? 1 : -1), 0);
+  const box = $('sv').getBoundingClientRect();
+  e.clientX > box.right - box.width / 4 ? prev() : next();
+};
 
 start();
 </script>
