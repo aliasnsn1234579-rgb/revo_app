@@ -36,6 +36,9 @@ nav{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));inset-inl
 nav button{background:none;border:0}nav button.on{color:#8340d6}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}.grid>*{width:100%;aspect-ratio:3/4;object-fit:cover;background:#0f0a1c}
 .stats{display:flex;justify-content:space-around;text-align:center;padding:10px}
+.av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.who{display:flex;gap:10px;align-items:center;text-align:start;background:none;border:0;padding:6px 14px}
+.who .av{width:40px;height:40px}
 </style>
 </head>
 <body>
@@ -105,43 +108,93 @@ const icon = {
   heart: '<path d="M12 20S3 15 3 8.500A4.500 4.500 0 0 1 12 6a4.500 4.500 0 0 1 9 2.500C21 15 12 20 12 20z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>'
 };
-let tab = 'home';
+let tab = 'home', viewId = null;
+const face = url => `<span class="av">${String(url || '').startsWith('https://') ? `<img src="${esc(url)}" alt="">` : I(icon.user)}</span>`;
+function openUser(id) { if (id === me.id) return go('me'); viewId = id; go('user'); }
 const soon = () => say('قريباً بالمرحلة الجاية');
 
 function nav() {
   $('nav').style.display = 'flex';
   $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
-    .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${t === 'find' || t === 'msg' ? 'soon()' : `go('${t}')`}">${I(icon[i])}</button>`).join('');
+    .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${t === 'msg' ? 'soon()' : `go('${t}')`}">${I(icon[i])}</button>`).join('');
 }
 function go(t) { tab = t; feed(); scrollTo(0, 0); }
 
 async function feed() {
   const at = tab;
-  let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username), likes(user_id)')
+  if (at === 'find') return findPage();
+  let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username, avatar_url), likes(user_id)')
     .order('created_at', { ascending: false }).limit(30);
   if (at === 'reels') q = q.eq('kind', 'reel');
   if (at === 'me') q = q.eq('user_id', me.id);
+  if (at === 'user') q = q.eq('user_id', viewId);
   const r = await q;
   if (r.error) return say(r.error.message);
   if (at !== tab) return;
   nav();
   const none = '<p class="box">ما في منشورات لسا.</p>';
-  if (at === 'me') return myPage(r.data, none);
+  if (at === 'me' || at === 'user') return profilePage(at === 'me' ? me.id : viewId, r.data, none);
   $('app').innerHTML = `<div class="top"><button aria-label="الإشعارات" onclick="soon()">${I(icon.heart)}</button><h1>REVO</h1><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
     ${at === 'home' ? `<button class="story" onclick="soon()"><span class="av">${I(icon.plus)}</span>قصتك</button>` : ''}
     ${r.data.map(card).join('') || none}`;
 }
 
-async function myPage(posts, none) {
-  const u = await db.from('profiles').select('username').eq('id', me.id).single();
-  const followers = await db.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', me.id);
-  const following = await db.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', me.id);
-  if (tab !== 'me') return;
-  $('app').innerHTML = `<div class="top"><button onclick="logout()">خروج</button><b dir="ltr">${esc(u.data?.username)}</b><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
-    <div class="stats"><span class="av">${I(icon.user)}</span><span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div>
+async function profilePage(id, posts, none) {
+  const mine = id === me.id;
+  const [u, followers, following, f] = await Promise.all([
+    db.from('profiles').select('username, avatar_url').eq('id', id).single(),
+    db.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', id),
+    db.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', id),
+    db.from('follows').select('follower_id').match({ follower_id: me.id, following_id: id })
+  ]);
+  if (u.error) return say(u.error.message);
+  if (tab !== (mine ? 'me' : 'user') || (!mine && viewId !== id)) return;
+  const followed = f.data?.length > 0;
+  $('app').innerHTML = `<div class="top">${mine ? '<button onclick="logout()">خروج</button>' : `<button onclick="go('find')" aria-label="رجوع">←</button>`}<b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : '<span></span>'}</div>
+    <div class="stats">${face(u.data.avatar_url)}<span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div>
+    <div class="box">${mine
+      ? `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>`
+      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button>`}</div>
     <div class="grid">${posts.map(p => p.kind === 'reel'
       ? `<video src="${esc(p.media_url)}#t=0.1" controls playsinline preload="metadata"></video>`
       : `<img src="${esc(p.media_url)}" alt="">`).join('')}</div>${posts.length ? '' : none}`;
+}
+
+async function follow(id, followed) {
+  const r = followed
+    ? await db.from('follows').delete().match({ follower_id: me.id, following_id: id })
+    : await db.from('follows').insert({ following_id: id });
+  if (r.error) say(r.error.message);
+  feed();
+}
+
+async function avatar(input) {
+  const f = input.files[0];
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) return say('الصورة أكبر من 5 ميجا');
+  say('عم يرفع…');
+  const path = `${me.id}/avatar-${Date.now()}.${f.name.split('.').pop().toLowerCase()}`;
+  const up = await db.storage.from('media').upload(path, f);
+  if (up.error) return say(up.error.message);
+  const url = db.storage.from('media').getPublicUrl(path).data.publicUrl;
+  const r = await db.from('profiles').update({ avatar_url: url }).eq('id', me.id);
+  if (r.error) return say(r.error.message);
+  feed();
+}
+
+function findPage() {
+  nav();
+  $('app').innerHTML = `<div class="box"><input id="q" placeholder="ابحث باسم المستخدم" dir="auto" oninput="search()"></div><div id="res"></div>`;
+  search();
+}
+async function search() {
+  const q = $('q').value.trim();
+  let query = db.from('profiles').select('id, username, avatar_url').neq('id', me.id).limit(20);
+  if (q) query = query.ilike('username', `%${q}%`);
+  const r = await query;
+  if (r.error) return say(r.error.message);
+  if (tab !== 'find' || $('q').value.trim() !== q) return;
+  $('res').innerHTML = r.data.map(u => `<button class="who" onclick="openUser('${esc(u.id)}')">${face(u.avatar_url)}<b dir="ltr">${esc(u.username)}</b></button>`).join('') || '<p class="box">ما في نتائج.</p>';
 }
 
 function addPage() {
@@ -158,7 +211,7 @@ function card(p) {
   const media = p.kind === 'reel'
     ? `<video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video>`
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
-  return `<article><header><span class="av">${I(icon.user)}</span><b>${esc(p.profiles?.username)}</b></header>${media}
+  return `<article><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(${Number(p.id)},${liked})">${I(icon.heart)} ${p.likes.length}</button>
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
     <p>${esc(p.caption)}</p></article>`;
