@@ -22,10 +22,25 @@ article img,article video{width:100%;display:block}
 .acts{display:flex;gap:8px}
 .acts button{width:auto}
 #msg{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));inset-inline:12px;background:#4d1699;border-radius:12px;padding:12px;text-align:center;display:none}
+main{padding-bottom:90px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+button{transition:opacity .2s}
+.top{direction:ltr;display:flex;justify-content:space-between;align-items:center;padding:4px 12px;border-bottom:1px solid #2a1248}
+.top h1{padding:8px}.top button,.acts button{width:auto;background:none;border:0;padding:6px}
+.story{width:62px;font-size:12px;text-align:center;padding:8px 14px;background:none;border:0;width:auto}
+.av{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#0f0a1c;border:2px solid #5a14b8;flex:none}
+.story .av{width:58px;height:58px;margin:0 auto 4px}
+article header{display:flex;gap:10px;align-items:center}
+.liked svg{fill:#ff2d4f;stroke:#ff2d4f}
+nav{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));inset-inline:14px;max-width:440px;margin:auto;display:none;direction:ltr;background:#08040f;border:1px solid #2a1248;border-radius:32px;padding:4px}
+nav button{background:none;border:0}nav button.on{color:#8340d6}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}.grid>*{width:100%;aspect-ratio:3/4;object-fit:cover;background:#0f0a1c}
+.stats{display:flex;justify-content:space-around;text-align:center;padding:10px}
 </style>
 </head>
 <body>
 <main id="app"><h1>REVO</h1></main>
+<nav id="nav"></nav>
 <div id="msg" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -80,25 +95,71 @@ async function saveName() {
   feed();
 }
 
-async function feed() {
-  const r = await db.from('posts')
-    .select('*, profiles!posts_user_id_fkey(username), likes(user_id)')
-    .order('created_at', { ascending: false }).limit(20);
-  if (r.error) return say(r.error.message);
-  page(`<div class="box">
-      <input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime">
-      <input id="caption" placeholder="اكتب وصف" maxlength="1000">
-      <button class="go" id="send" onclick="publish()">نشر</button></div>
-    <div class="bar"><button onclick="feed()">تحديث</button><button onclick="logout()">خروج</button></div>
-    ${r.data.map(card).join('') || '<p class="box">ما في منشورات لسا، كون أول واحد.</p>'}`);
+const I = d => `<svg viewBox="0 0 24 24">${d}</svg>`;
+const icon = {
+  home: '<path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/>',
+  reel: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M10 8l6 4-6 4z"/>',
+  send: '<path d="M21 3 3 10l7 3 3 8z"/>',
+  find: '<circle cx="10.500" cy="10.500" r="7"/><path d="m16 16 5 5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0z"/>',
+  heart: '<path d="M12 20S3 15 3 8.500A4.500 4.500 0 0 1 12 6a4.500 4.500 0 0 1 9 2.500C21 15 12 20 12 20z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>'
+};
+let tab = 'home';
+const soon = () => say('قريباً بالمرحلة الجاية');
+
+function nav() {
+  $('nav').style.display = 'flex';
+  $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
+    .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${t === 'find' || t === 'msg' ? 'soon()' : `go('${t}')`}">${I(icon[i])}</button>`).join('');
 }
+function go(t) { tab = t; feed(); scrollTo(0, 0); }
+
+async function feed() {
+  const at = tab;
+  let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username), likes(user_id)')
+    .order('created_at', { ascending: false }).limit(30);
+  if (at === 'reels') q = q.eq('kind', 'reel');
+  if (at === 'me') q = q.eq('user_id', me.id);
+  const r = await q;
+  if (r.error) return say(r.error.message);
+  if (at !== tab) return;
+  nav();
+  const none = '<p class="box">ما في منشورات لسا.</p>';
+  if (at === 'me') return myPage(r.data, none);
+  $('app').innerHTML = `<div class="top"><button aria-label="الإشعارات" onclick="soon()">${I(icon.heart)}</button><h1>REVO</h1><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
+    ${at === 'home' ? `<button class="story" onclick="soon()"><span class="av">${I(icon.plus)}</span>قصتك</button>` : ''}
+    ${r.data.map(card).join('') || none}`;
+}
+
+async function myPage(posts, none) {
+  const u = await db.from('profiles').select('username').eq('id', me.id).single();
+  const followers = await db.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', me.id);
+  const following = await db.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', me.id);
+  if (tab !== 'me') return;
+  $('app').innerHTML = `<div class="top"><button onclick="logout()">خروج</button><b dir="ltr">${esc(u.data?.username)}</b><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
+    <div class="stats"><span class="av">${I(icon.user)}</span><span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div>
+    <div class="grid">${posts.map(p => p.kind === 'reel'
+      ? `<video src="${esc(p.media_url)}#t=0.1" controls playsinline preload="metadata"></video>`
+      : `<img src="${esc(p.media_url)}" alt="">`).join('')}</div>${posts.length ? '' : none}`;
+}
+
+function addPage() {
+  tab = 'add';
+  $('nav').style.display = 'none';
+  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>منشور جديد</b><span></span></div>
+    <div class="box"><input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime">
+    <input id="caption" placeholder="اكتب وصف" maxlength="1000">
+    <button class="go" id="send" onclick="publish()">نشر</button></div>`;
+}
+
 function card(p) {
   const liked = p.likes.some(l => l.user_id === me.id);
   const media = p.kind === 'reel'
     ? `<video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video>`
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
-  return `<article><header><b>${esc(p.profiles?.username)}</b></header>${media}
-    <div class="acts"><button onclick="like(${Number(p.id)},${liked})">${liked ? '❤️' : '🤍'} ${p.likes.length}</button>
+  return `<article><header><span class="av">${I(icon.user)}</span><b>${esc(p.profiles?.username)}</b></header>${media}
+    <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(${Number(p.id)},${liked})">${I(icon.heart)} ${p.likes.length}</button>
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
     <p>${esc(p.caption)}</p></article>`;
 }
@@ -125,7 +186,7 @@ async function publish() {
     $('send').textContent = 'نشر';
     return say(error.message);
   }
-  feed();
+  go('home');
 }
 async function like(id, liked) {
   const r = liked
@@ -137,7 +198,7 @@ async function removePost(id) {
   const r = await db.from('posts').delete().eq('id', id);
   r.error ? say(r.error.message) : feed();
 }
-async function logout() { await db.auth.signOut(); loginPage(); }
+async function logout() { await db.auth.signOut(); tab = 'home'; $('nav').style.display = 'none'; loginPage(); }
 
 start();
 </script>
