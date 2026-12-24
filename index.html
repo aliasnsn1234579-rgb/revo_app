@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>REVO</title>
-<link href="https://fonts.googleapis.com/css2?family=Ewert&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@900&family=Ewert&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;box-sizing:border-box;background:#000;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0}
@@ -58,6 +58,16 @@ main:has(.feed){padding-bottom:0}main:has(.feed) h1{display:none}
 .sh{position:absolute;top:env(safe-area-inset-top,0px);inset-inline:0;padding:10px;display:grid;gap:8px}
 .seg{display:flex;gap:4px}.seg i{flex:1;height:3px;background:#fff4}.seg i.done{background:#fff}
 .sh div:last-child{display:flex;gap:8px;align-items:center}.sh button{width:auto;background:#0006;border:0}.sh .x{margin-inline-start:auto}
+.rmark{font:900 30px 'Cinzel Decorative',serif;color:#8340d6;padding:0 8px}
+.ph{display:flex;align-items:center;gap:12px;padding:12px 14px}.ph .av{width:84px;height:84px}
+.ph>div{flex:1;min-width:0}.ph .stats{padding:6px 0 0;font-size:14px}
+.bio{padding:0 14px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.btns{display:flex;gap:6px;padding:0 14px 10px}.btns button{padding:8px;font-size:14px}.btns .sq{width:46px;flex:none}
+.sug{display:flex;gap:8px;overflow-x:auto;padding:6px 14px 12px}
+.sug>div{flex:none;width:140px;position:relative;display:grid;gap:8px;justify-items:center;border:1px solid #2a1248;border-radius:12px;padding:14px 8px}
+.sug .av{width:80px;height:80px}.sug .x{position:absolute;top:4px;left:4px;width:auto;background:none;border:0;padding:4px}
+.sug button.go{padding:6px}.sh2{display:flex;justify-content:space-between;align-items:center;padding:0 14px}.sh2 button{width:auto;background:none;border:0;color:#a96bff}
+.tabs{display:flex;border-bottom:1px solid #2a1248}.tabs button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent}.tabs button.on{border-color:#8340d6}
 </style>
 </head>
 <body>
@@ -240,25 +250,73 @@ async function feed() {
   if (at === 'home') loadStories();
 }
 
+let ptab = 'all';
 async function profilePage(id, posts, none) {
   const mine = id === me.id;
   const [u, followers, following, f] = await Promise.all([
-    db.from('profiles').select('username, avatar_url').eq('id', id).single(),
+    db.from('profiles').select('username, avatar_url, display_name, bio').eq('id', id).single(),
     db.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', id),
     db.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', id),
-    db.from('follows').select('follower_id').match({ follower_id: me.id, following_id: id })
+    db.from('follows').select('following_id').eq('follower_id', me.id)
   ]);
   if (u.error) return say(u.error.message);
+  let people = [];
+  if (mine) {
+    const all = await db.from('profiles').select('id, username, avatar_url').neq('id', me.id).limit(30);
+    const done = new Set((f.data || []).map(x => x.following_id));
+    people = (all.data || []).filter(p => !done.has(p.id)).slice(0, 8);
+  }
   if (tab !== (mine ? 'me' : 'user') || (!mine && viewId !== id)) return;
-  const followed = f.data?.length > 0;
-  $('app').innerHTML = `<div class="top">${mine ? '<button onclick="logout()">خروج</button>' : `<button onclick="go('find')" aria-label="رجوع">←</button>`}<b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : '<span></span>'}</div>
-    <div class="stats">${face(u.data.avatar_url)}<span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div>
-    <div class="box">${mine
-      ? `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>`
+  const followed = (f.data || []).some(x => x.following_id === id);
+  const show = ptab === 'reel' ? posts.filter(p => p.kind === 'reel') : posts;
+  $('app').innerHTML = `<div class="top">${mine
+      ? `<span><button aria-label="القائمة" onclick="menuPage()">${I('<path d="M4 6h16M4 12h16M4 18h16"/>')}</button><span class="rmark">R</span></span>`
+      : `<button onclick="go('find')" aria-label="رجوع">←</button>`}
+      <b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : '<span></span>'}</div>
+    <div class="ph">${face(u.data.avatar_url)}<div><b>${esc(u.data.display_name || u.data.username)}</b>
+      <div class="stats"><span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div></div></div>
+    <p class="bio">${esc(u.data.bio)}</p>
+    <div class="btns">${mine
+      ? `<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="shareMe()">مشاركة الملف الشخصي</button><button class="sq" aria-label="إضافة أشخاص" onclick="go('find')">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c1-8 13-8 14 0M19 7v6M16 10h6"/>')}</button>`
       : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button>`}</div>
-    <div class="grid">${posts.map(p => p.kind === 'reel'
-      ? p.audio_url ? `<img src="${esc(p.media_url)}" alt="">` : `<video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata"></video>`
-      : `<img src="${esc(p.media_url)}" alt="">`).join('')}</div>${posts.length ? '' : none}`;
+    ${people.length ? `<div class="sh2"><b>استكشاف الأشخاص</b><button onclick="go('find')">عرض الكل</button></div>
+    <div class="sug">${people.map(p => `<div><button class="x" aria-label="إخفاء" onclick="this.parentElement.remove()">✕</button>
+      <span onclick="openUser('${esc(p.id)}')">${face(p.avatar_url)}</span><b dir="ltr">${esc(p.username)}</b>
+      <button class="go" onclick="this.disabled=true;follow('${esc(p.id)}',false)">متابعة</button></div>`).join('')}</div>` : ''}
+    <div class="tabs"><button class="${ptab === 'all' ? 'on' : ''}" aria-label="المنشورات" onclick="ptab='all';feed()">${I('<path d="M4 4h16v16H4zM4 9.500h16M4 15h16M9.500 4v16M15 4v16"/>')}</button>
+      <button class="${ptab === 'reel' ? 'on' : ''}" aria-label="ريلز" onclick="ptab='reel';feed()">${I(icon.reel)}</button></div>
+    <div class="grid">${show.map(p => p.kind === 'reel' && !p.audio_url
+      ? `<video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata"></video>`
+      : `<span><img src="${esc(p.media_url)}" alt="" style="width:100%;height:100%;object-fit:cover">${p.audio_url ? `<audio src="${esc(p.audio_url)}" loop></audio>` : ''}</span>`).join('')}</div>${show.length ? '' : none}`;
+}
+
+function subPage(title, body) {
+  tab = 'edit';
+  $('nav').style.display = 'none';
+  $('app').innerHTML = `<div class="top"><button onclick="go('me')" aria-label="رجوع">←</button><b>${title}</b><span></span></div><div class="box">${body}</div>`;
+}
+function menuPage() {
+  subPage('القائمة', '<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="logout()">تسجيل الخروج</button>');
+}
+async function editPage() {
+  const r = await db.from('profiles').select('display_name, bio').eq('id', me.id).single();
+  if (r.error) return say(r.error.message);
+  subPage('تعديل الملف الشخصي', `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>
+    <label>الاسم<input id="dname" maxlength="60" value="${esc(r.data.display_name)}"></label>
+    <label>النبذة<input id="dbio" maxlength="280" value="${esc(r.data.bio)}"></label>
+    <button class="go" onclick="saveProfile()">حفظ</button>`);
+}
+async function saveProfile() {
+  const r = await db.from('profiles').update({ display_name: $('dname').value.trim(), bio: $('dbio').value.trim() }).eq('id', me.id);
+  if (r.error) return say(r.error.message);
+  go('me');
+}
+async function shareMe() {
+  const data = { title: 'REVO', url: location.origin + location.pathname };
+  try {
+    if (navigator.share) await navigator.share(data);
+    else { await navigator.clipboard.writeText(data.url); say('انتسخ الرابط'); }
+  } catch { }
 }
 
 async function follow(id, followed) {
@@ -280,7 +338,7 @@ async function avatar(input) {
   const url = db.storage.from('media').getPublicUrl(path).data.publicUrl;
   const r = await db.from('profiles').update({ avatar_url: url }).eq('id', me.id);
   if (r.error) return say(r.error.message);
-  feed();
+  go('me');
 }
 
 function findPage() {
