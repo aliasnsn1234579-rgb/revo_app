@@ -40,6 +40,16 @@ nav button{background:none;border:0}nav button.on{color:#8340d6}
 .who{display:flex;gap:10px;align-items:center;text-align:start;background:none;border:0;padding:6px 14px}
 .who .av{width:40px;height:40px}
 .av{overflow:hidden;grid-template:100%/100%}.av img{min-width:0;min-height:0}.stats{align-items:center}.stats .av{width:76px;height:76px}
+.feed{height:100vh;height:100dvh;overflow-y:auto;scroll-snap-type:y mandatory;margin-bottom:-30px}
+main:has(.feed){padding-bottom:0}main:has(.feed) h1{display:none}
+.rl{height:100%;position:relative;scroll-snap-align:start;background:#000;overflow:hidden}
+.rl>video,.rl>img{width:100%;height:100%;object-fit:contain}
+.side{position:absolute;left:8px;bottom:100px;display:grid;gap:14px;justify-items:center;z-index:2}
+.side button{width:auto;background:none;border:0;display:grid;justify-items:center;gap:2px;text-shadow:0 1px 3px #000}
+.info{position:absolute;right:12px;left:70px;bottom:90px;display:grid;gap:8px;text-shadow:0 1px 3px #000;z-index:2}
+.info div{display:flex;gap:8px;align-items:center}.info button{width:auto;padding:4px 14px;background:#0006;border:1px solid #fff}
+.pop{position:fixed;z-index:5;font-size:80px;pointer-events:none;transform:translate(-50%,-50%);animation:pop .8s forwards}
+@keyframes pop{40%{transform:translate(-50%,-70%) scale(1.2)}to{transform:translate(-50%,-130%);opacity:0}}
 </style>
 </head>
 <body>
@@ -121,8 +131,86 @@ function nav() {
 }
 function go(t) { tab = t; feed(); scrollTo(0, 0); }
 
+let watcher;
+async function reelsPage(list) {
+  const f = await db.from('follows').select('following_id').eq('follower_id', me.id);
+  if (tab !== 'reels') return;
+  const followed = new Set((f.data || []).map(x => x.following_id));
+  $('app').innerHTML = list.length ? `<div class="feed">${list.map(p => {
+    const liked = p.likes.some(l => l.user_id === me.id);
+    const media = p.audio_url
+      ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" loop></audio>`
+      : `<video src="${esc(p.media_url)}" loop playsinline preload="metadata"></video>`;
+    return `<section class="rl" data-id="${Number(p.id)}">${media}
+      <div class="side"><button class="${liked ? 'liked' : ''}" data-like aria-label="إعجاب">${I(icon.heart)}<span>${p.likes.length}</span></button>
+      ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
+      <div class="info"><div><span onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}</span><b onclick="openUser('${esc(p.user_id)}')">${esc(p.profiles?.username)}</b>
+      ${p.user_id === me.id ? '' : `<button data-follow="${esc(p.user_id)}">${followed.has(p.user_id) ? 'متابَع' : 'متابعة'}</button>`}</div>
+      <p>${esc(p.caption)}</p></div></section>`;
+  }).join('')}</div>` : '<h1>REVO</h1><p class="box">ما في ريلز لسا. اضغط + من الرئيسية وانشر فيديو.</p>';
+  watcher = new IntersectionObserver(entries => entries.forEach(e => {
+    const m = e.target.querySelector('video,audio');
+    if (!m) return;
+    if (e.intersectionRatio >= .6) m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+    else m.pause();
+  }), { threshold: [0, .6] });
+  document.querySelectorAll('.rl').forEach(wire);
+}
+function wire(box) {
+  const media = box.querySelector('video,audio');
+  const heart = box.querySelector('[data-like]');
+  let wait = 0, busy = false;
+  async function setLike(want) {
+    if (busy || heart.classList.contains('liked') === want) return;
+    busy = true;
+    const id = Number(box.dataset.id);
+    const r = want
+      ? await db.from('likes').insert({ post_id: id })
+      : await db.from('likes').delete().match({ post_id: id, user_id: me.id });
+    busy = false;
+    if (r.error) return say(r.error.message);
+    heart.classList.toggle('liked', want);
+    const n = heart.querySelector('span');
+    n.textContent = Number(n.textContent) + (want ? 1 : -1);
+  }
+  box.onclick = async e => {
+    if (e.target.closest('[data-like]')) return setLike(!heart.classList.contains('liked'));
+    const fb = e.target.closest('[data-follow]');
+    if (fb) {
+      const on = fb.textContent === 'متابَع', id = fb.dataset.follow;
+      fb.disabled = true;
+      const r = on
+        ? await db.from('follows').delete().match({ follower_id: me.id, following_id: id })
+        : await db.from('follows').insert({ following_id: id });
+      fb.disabled = false;
+      if (r.error) return say(r.error.message);
+      return document.querySelectorAll(`[data-follow="${id}"]`).forEach(b => b.textContent = on ? 'متابعة' : 'متابَع');
+    }
+    if (e.target.closest('button,.info')) return;
+    if (wait) {
+      clearTimeout(wait);
+      wait = 0;
+      const h = document.createElement('div');
+      h.className = 'pop';
+      h.textContent = '❤️';
+      h.style.cssText = `left:${e.clientX}px;top:${e.clientY}px`;
+      document.body.appendChild(h);
+      setTimeout(() => h.remove(), 800);
+      return setLike(true);
+    }
+    wait = setTimeout(() => {
+      wait = 0;
+      if (!media || !media.isConnected) return;
+      if (media.muted) { media.muted = false; media.play(); }
+      else media.paused ? media.play() : media.pause();
+    }, 280);
+  };
+  watcher.observe(box);
+}
+
 async function feed() {
   const at = tab;
+  watcher?.disconnect();
   if (at === 'find') return findPage();
   let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username, avatar_url), likes(user_id)')
     .order('created_at', { ascending: false }).limit(30);
@@ -133,6 +221,7 @@ async function feed() {
   if (r.error) return say(r.error.message);
   if (at !== tab) return;
   nav();
+  if (at === 'reels') return reelsPage(r.data);
   const none = '<p class="box">ما في منشورات لسا.</p>';
   if (at === 'me' || at === 'user') return profilePage(at === 'me' ? me.id : viewId, r.data, none);
   $('app').innerHTML = `<div class="top"><button aria-label="الإشعارات" onclick="soon()">${I(icon.heart)}</button><h1>REVO</h1><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
@@ -157,7 +246,7 @@ async function profilePage(id, posts, none) {
       ? `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>`
       : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button>`}</div>
     <div class="grid">${posts.map(p => p.kind === 'reel'
-      ? `<video src="${esc(p.media_url)}#t=0.1" controls playsinline preload="metadata"></video>`
+      ? p.audio_url ? `<img src="${esc(p.media_url)}" alt="">` : `<video src="${esc(p.media_url)}#t=0.1" controls playsinline preload="metadata"></video>`
       : `<img src="${esc(p.media_url)}" alt="">`).join('')}</div>${posts.length ? '' : none}`;
 }
 
@@ -203,14 +292,15 @@ function addPage() {
   $('nav').style.display = 'none';
   $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>منشور جديد</b><span></span></div>
     <div class="box"><input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime">
-    <input id="caption" placeholder="اكتب وصف" maxlength="1000">
+    <label>نغمة للصورة (اختياري، بتخليها ريلز)<input id="tune" type="file" accept="audio/mpeg,audio/mp4,audio/ogg"></label>
+    <input id="caption" placeholder="اكتب وصف" maxlength="500">
     <button class="go" id="send" onclick="publish()">نشر</button></div>`;
 }
 
 function card(p) {
   const liked = p.likes.some(l => l.user_id === me.id);
   const media = p.kind === 'reel'
-    ? `<video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video>`
+    ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" controls style="width:100%"></audio>` : `<video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video>`)
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
   return `<article><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(${Number(p.id)},${liked})">${I(icon.heart)} ${p.likes.length}</button>
@@ -221,16 +311,24 @@ function card(p) {
 async function publish() {
   const f = $('file').files[0];
   if (!f) return say('اختار صورة أو فيديو أول');
-  if (f.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
+  if (f.size > 20 * 1024 * 1024 || $('tune').files[0]?.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
   $('send').disabled = true;
   $('send').textContent = 'عم يرفع…';
   const path = `${me.id}/${Date.now()}.${f.name.split('.').pop().toLowerCase()}`;
   const up = await db.storage.from('media').upload(path, f);
-  let error = up.error;
+  let error = up.error, audioUrl = null;
+  const tune = $('tune').files[0];
+  const video = f.type.startsWith('video');
+  if (!error && tune && !video) {
+    const audioPath = `${me.id}/${Date.now()}-tune.${tune.name.split('.').pop().toLowerCase()}`;
+    error = (await db.storage.from('media').upload(audioPath, tune)).error;
+    audioUrl = db.storage.from('media').getPublicUrl(audioPath).data.publicUrl;
+  }
   if (!error) {
     const url = db.storage.from('media').getPublicUrl(path).data.publicUrl;
     error = (await db.from('posts').insert({
-      kind: f.type.startsWith('video') ? 'reel' : 'post',
+      kind: video || audioUrl ? 'reel' : 'post',
+      audio_url: audioUrl,
       caption: $('caption').value.trim(),
       media_url: url
     })).error;
