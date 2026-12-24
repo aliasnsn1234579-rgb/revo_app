@@ -39,6 +39,7 @@ nav button{background:none;border:0}nav button.on{color:#8340d6}
 .av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .who{display:flex;gap:10px;align-items:center;text-align:start;background:none;border:0;padding:6px 14px}
 .who .av{width:40px;height:40px}
+.av{overflow:hidden;grid-template:100%/100%}.av img{min-width:0;min-height:0}.stats{align-items:center}.stats .av{width:76px;height:76px}
 </style>
 </head>
 <body>
@@ -184,7 +185,7 @@ async function avatar(input) {
 
 function findPage() {
   nav();
-  $('app').innerHTML = `<div class="box"><input id="q" placeholder="ابحث باسم المستخدم" dir="auto" oninput="search()"></div><div id="res"></div>`;
+  $('app').innerHTML = `<div class="box"><input id="q" placeholder="ابحث باسم المستخدم بالإنكليزي" dir="auto" oninput="search()"></div><div id="res"></div>`;
   search();
 }
 async function search() {
