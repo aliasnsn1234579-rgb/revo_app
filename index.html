@@ -246,7 +246,7 @@ async function profilePage(id, posts, none) {
       ? `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>`
       : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button>`}</div>
     <div class="grid">${posts.map(p => p.kind === 'reel'
-      ? p.audio_url ? `<img src="${esc(p.media_url)}" alt="">` : `<video src="${esc(p.media_url)}#t=0.1" controls playsinline preload="metadata"></video>`
+      ? p.audio_url ? `<img src="${esc(p.media_url)}" alt="">` : `<video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata"></video>`
       : `<img src="${esc(p.media_url)}" alt="">`).join('')}</div>${posts.length ? '' : none}`;
 }
 
@@ -300,7 +300,7 @@ function addPage() {
 function card(p) {
   const liked = p.likes.some(l => l.user_id === me.id);
   const media = p.kind === 'reel'
-    ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" controls style="width:100%"></audio>` : `<video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video>`)
+    ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" ></audio>` : `<video src="${esc(p.media_url)}" playsinline loop preload="metadata"></video>`)
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
   return `<article><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(${Number(p.id)},${liked})">${I(icon.heart)} ${p.likes.length}</button>
@@ -351,6 +351,17 @@ async function removePost(id) {
   r.error ? say(r.error.message) : feed();
 }
 async function logout() { await db.auth.signOut(); tab = 'home'; $('nav').style.display = 'none'; loginPage(); }
+
+document.addEventListener('click', e => {
+  if (e.target.closest('.rl')) return;
+  const el = e.target.closest('article video, article img, .grid video, .grid img');
+  if (!el) return;
+  const media = el.tagName === 'VIDEO' ? el : el.nextElementSibling?.tagName === 'AUDIO' ? el.nextElementSibling : null;
+  if (!media) return;
+  if (!media.paused) return media.pause();
+  document.querySelectorAll('video, audio').forEach(m => m.pause());
+  media.play().catch(() => say('ما قدر يشتغل المقطع'));
+});
 
 start();
 </script>
