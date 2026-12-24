@@ -68,6 +68,12 @@ main:has(.feed){padding-bottom:0}main:has(.feed) h1{display:none}
 .sug .av{width:80px;height:80px}.sug .x{position:absolute;top:4px;left:4px;width:auto;background:none;border:0;padding:4px}
 .sug button.go{padding:6px}.sh2{display:flex;justify-content:space-between;align-items:center;padding:0 14px}.sh2 button{width:auto;background:none;border:0;color:#a96bff}
 .tabs{display:flex;border-bottom:1px solid #2a1248}.tabs button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent}.tabs button.on{border-color:#8340d6}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.gal>*{aspect-ratio:9/16;width:100%;padding:0;border:0;border-radius:0;background:#14101f;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+.gal img,.gal video{width:100%;height:100%;object-fit:cover}.gal .sel{outline:3px solid #8340d6;outline-offset:-3px}
+.modes{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;background:#14101fee;border-radius:30px;padding:6px;white-space:nowrap}
+.modes button{width:auto;background:none;border:0;padding:6px 18px;color:#888}.modes button.on{color:#fff;font-weight:700}
+.prev{width:100%;max-height:55vh;object-fit:contain}
 </style>
 </head>
 <body>
@@ -151,7 +157,7 @@ function nav() {
 }
 function go(t) { tab = t; feed(); scrollTo(0, 0); }
 
-let watcher;
+let watcher, startId = null;
 async function reelsPage(list) {
   const f = await db.from('follows').select('following_id').eq('follower_id', me.id);
   if (tab !== 'reels') return;
@@ -175,6 +181,9 @@ async function reelsPage(list) {
     else m.pause();
   }), { threshold: [0, .6] });
   document.querySelectorAll('.rl').forEach(wire);
+  const first = startId && document.querySelector(`.rl[data-id="${Number(startId)}"]`);
+  if (first) first.parentElement.scrollTop = first.offsetTop - first.parentElement.offsetTop;
+  startId = null;
 }
 function wire(box) {
   const media = box.querySelector('video,audio');
@@ -356,14 +365,69 @@ async function search() {
   $('res').innerHTML = r.data.map(u => `<button class="who" onclick="openUser('${esc(u.id)}')">${face(u.avatar_url)}<b dir="ltr">${esc(u.username)}</b></button>`).join('') || '<p class="box">ما في نتائج.</p>';
 }
 
-function addPage() {
+let mode = 'نشر', picked = [], sel = -1;
+const titles = { 'نشر': 'منشور جديد', 'قصة': 'قصة جديدة', 'ريلز': 'مقطع ريلز جديد' };
+function addPage(m) {
+  if (m) mode = m;
   tab = 'add';
   $('nav').style.display = 'none';
-  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>منشور جديد</b><span></span></div>
-    <div class="box"><input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime">
-    <label>نغمة للصورة (اختياري، بتخليها ريلز)<input id="tune" type="file" accept="audio/mpeg,audio/mp4,audio/ogg"></label>
-    <input id="caption" placeholder="اكتب وصف" maxlength="500">
-    <button class="go" id="send" onclick="publish()">نشر</button></div>`;
+  const ok = x => mode !== 'نشر' || !x.file.type.startsWith('video');
+  if (picked[sel] && !ok(picked[sel])) sel = -1;
+  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>${titles[mode]}</b><button onclick="nextStep()" style="color:#a96bff">التالي</button></div>
+    <p class="box">الأحدث</p>
+    <div class="gal"><label aria-label="اختيار من الموبايل">${I('<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.500"/>')}<input type="file" multiple hidden accept="${mode === 'نشر' ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime'}" onchange="pick(this)"></label>
+    ${picked.map((x, k) => ok(x) ? `<button class="${sel === k ? 'sel' : ''}" onclick="sel=${k};addPage()">${x.file.type.startsWith('video') ? `<video src="${x.url}#t=0.1" muted playsinline></video>` : `<img src="${x.url}" alt="">`}</button>` : '').join('')}</div>
+    <div class="modes">${Object.keys(titles).map(k => `<button class="${mode === k ? 'on' : ''}" onclick="addPage('${k}')">${k}</button>`).join('')}</div>`;
+}
+function pick(input) {
+  const fresh = [...input.files].slice(0, 30).map(file => ({ file, url: URL.createObjectURL(file) }));
+  if (!fresh.length) return;
+  picked = fresh.concat(picked);
+  sel = 0;
+  addPage();
+}
+function nextStep() {
+  const x = picked[sel];
+  if (!x) return say('اضغط الكاميرا واختار صورة أو فيديو');
+  const video = x.file.type.startsWith('video');
+  if (mode === 'ريلز' || mode === 'نشر' || mode === 'قصة') {
+    $('app').innerHTML = `<div class="top"><button onclick="addPage()" aria-label="رجوع">←</button><b>${titles[mode]}</b><span></span></div>
+      ${video ? `<video class="prev" src="${x.url}" autoplay muted loop playsinline></video>` : `<img class="prev" src="${x.url}" alt="">`}
+      <div class="box">${mode === 'ريلز' && !video ? '<label>نغمة للصورة<input id="tune" type="file" accept="audio/mpeg,audio/mp4,audio/ogg"></label>' : ''}
+      ${mode === 'قصة' ? '' : '<input id="caption" placeholder="اكتب وصف" maxlength="500">'}
+      <button class="go" id="send" onclick="publish()">نشر</button></div>`;
+  }
+}
+async function upload(file, tag) {
+  const path = `${me.id}/${Date.now()}-${tag}.${file.name.split('.').pop().toLowerCase()}`;
+  const r = await db.storage.from('media').upload(path, file);
+  if (r.error) throw r.error;
+  return db.storage.from('media').getPublicUrl(path).data.publicUrl;
+}
+async function publish() {
+  const f = picked[sel].file, video = f.type.startsWith('video'), tune = $('tune')?.files[0];
+  const kind = mode, caption = $('caption')?.value.trim();
+  if (kind === 'ريلز' && !video && !tune) return say('أضف نغمة للصورة');
+  if (f.size > 20 * 1024 * 1024 || tune?.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
+  const btn = $('send');
+  btn.disabled = true;
+  btn.textContent = 'عم يرفع…';
+  try {
+    const url = await upload(f, 'media');
+    const audio = tune ? await upload(tune, 'tune') : null;
+    const r = kind === 'قصة'
+      ? await db.from('stories').insert({ media_url: url, is_video: video })
+      : await db.from('posts').insert({ kind: kind === 'ريلز' ? 'reel' : 'post', caption, media_url: url, audio_url: audio });
+    if (r.error) throw r.error;
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = 'نشر';
+    return say(e.message);
+  }
+  picked.splice(sel, 1);
+  sel = -1;
+  say('انتشر');
+  go(kind === 'ريلز' ? 'reels' : 'home');
 }
 
 function card(p) {
@@ -371,7 +435,7 @@ function card(p) {
   const media = p.kind === 'reel'
     ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" ></audio>` : `<video src="${esc(p.media_url)}" playsinline loop preload="metadata"></video>`)
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
-  return `<article><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
+  return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(${Number(p.id)},${liked})">${I(icon.heart)} ${p.likes.length}</button>
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
     <p>${esc(p.caption)}</p></article>`;
@@ -425,6 +489,8 @@ document.addEventListener('click', e => {
   if (e.target.closest('.rl')) return;
   const el = e.target.closest('article video, article img, .grid video, .grid img');
   if (!el) return;
+  const post = el.closest('article[data-reel="1"]');
+  if (post && tab === 'home') { startId = post.dataset.id; return go('reels'); }
   const media = el.tagName === 'VIDEO' ? el : el.nextElementSibling?.tagName === 'AUDIO' ? el.nextElementSibling : null;
   if (!media) return;
   if (!media.paused) return media.pause();
@@ -444,7 +510,7 @@ async function loadStories() {
   r.data.forEach(x => { if (!map.has(x.user_id)) map.set(x.user_id, []); map.get(x.user_id).push(x); });
   groups = [...map.values()].sort((a, b) => (b[0].user_id === me.id) - (a[0].user_id === me.id));
   const mine = groups[0]?.[0].user_id === me.id;
-  bar.innerHTML = `<button class="story none" onclick="$('storyFile').click()"><span class="av">${I(icon.plus)}</span>أضف قصة</button>` +
+  bar.innerHTML = `<button class="story none" onclick="addPage('قصة')"><span class="av">${I(icon.plus)}</span>أضف قصة</button>` +
     groups.map((g, i) => `<button class="story" onclick="show(${i},0)">${face(g[0].profiles?.avatar_url)}${mine && i === 0 ? 'قصتك' : esc(g[0].profiles?.username)}</button>`).join('');
 }
 
