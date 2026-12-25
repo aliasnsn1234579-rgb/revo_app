@@ -89,12 +89,18 @@ article img,article video{height:58vh;object-fit:cover;background:#000}
 .chat p.mine{justify-self:start;background:#6d24c9}
 .send{position:fixed;bottom:0;inset-inline:0;max-width:470px;margin:auto;display:flex;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:#000}
 .send button{width:auto;flex:none}
+.acts [data-save]{margin-inline-start:auto}[data-save].on svg{fill:currentColor}[data-repost].on{color:#a96bff}[data-repost].on svg{fill:none}
+#cm{position:fixed;bottom:0;inset-inline:0;max-width:470px;margin:auto;height:65vh;z-index:7;background:#0f0a1c;border-radius:20px 20px 0 0;display:none;flex-direction:column;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));gap:8px}
+#cm>div:nth-child(2){flex:1;overflow:auto;display:grid;gap:12px;align-content:start}
+#cm .c{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}#cm .c span:nth-child(2){flex:1;min-width:0}
+#cm button{width:auto;flex:none}#cm .r{display:flex;gap:6px;justify-content:space-between;align-items:center}
 </style>
 </head>
 <body>
 <main id="app"><h1>REVO</h1></main>
 <nav id="nav"></nav>
 <div id="sv"></div>
+<div id="cm"></div>
 <div id="up" role="status"></div>
 <input id="storyFile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden onchange="addStory(this)">
 <div id="msg" role="status"></div>
@@ -171,7 +177,7 @@ function nav() {
   $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
     .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${`go('${t}')`}">${I(icon[i])}</button>`).join('');
 }
-function go(t) { if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
+function go(t) { closeComments(); if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
 
 let watcher, startId = null;
 async function reelsPage(list) {
@@ -184,7 +190,7 @@ async function reelsPage(list) {
       ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" loop></audio>`
       : `<video src="${esc(p.media_url)}" loop playsinline preload="metadata"></video>`;
     return `<section class="rl" data-id="${Number(p.id)}">${media}
-      <div class="side"><button class="${liked ? 'liked' : ''}" data-like aria-label="إعجاب">${I(icon.heart)}<span>${p.likes.length}</span></button>
+      <div class="side"><button class="${liked ? 'liked' : ''}" data-like aria-label="إعجاب">${I(icon.heart)}<span>${p.likes.length}</span></button>${extra(p)}
       ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
       <div class="info"><div><span onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}</span><b onclick="openUser('${esc(p.user_id)}')">${esc(p.profiles?.username)}</b>
       ${p.user_id === me.id ? '' : `<button data-follow="${esc(p.user_id)}">${followed.has(p.user_id) ? 'متابَع' : 'متابعة'}</button>`}</div>
@@ -231,7 +237,7 @@ function wire(box) {
       if (r.error) return say(r.error.message);
       return document.querySelectorAll(`[data-follow="${id}"]`).forEach(b => b.textContent = on ? 'متابعة' : 'متابَع');
     }
-    if (e.target.closest('button,.info')) return;
+    if (e.target.closest('button,.info') || $('cm').style.display === 'flex') return;
     if (wait) {
       clearTimeout(wait);
       wait = 0;
@@ -258,7 +264,7 @@ async function feed() {
   watcher?.disconnect();
   if (at === 'find') return findPage();
   if (at === 'msg') return inboxPage();
-  let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username, avatar_url), likes(user_id)')
+  let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username, avatar_url), likes(user_id), comments(count), reposts(user_id), saves(user_id)')
     .order('created_at', { ascending: false }).limit(30);
   if (at === 'reels') q = q.eq('kind', 'reel');
   if (at === 'me') q = q.eq('user_id', me.id);
@@ -294,7 +300,15 @@ async function profilePage(id, posts, none) {
   }
   if (tab !== (mine ? 'me' : 'user') || (!mine && viewId !== id)) return;
   const followed = (f.data || []).some(x => x.following_id === id);
-  const show = ptab === 'reel' ? posts.filter(p => p.kind === 'reel') : posts;
+  if (!mine && ptab === 'saves') ptab = 'all';
+  let show = ptab === 'reel' ? posts.filter(p => p.kind === 'reel') : posts;
+  if (ptab === 'reposts' || ptab === 'saves') {
+    const want = ptab;
+    const x = await db.from(want).select('posts(*)').eq('user_id', id);
+    if (x.error) return say(x.error.message);
+    if (ptab !== want || tab !== (mine ? 'me' : 'user')) return;
+    show = x.data.map(v => v.posts);
+  }
   $('app').innerHTML = `<div class="top">${mine
       ? `<span><button aria-label="القائمة" onclick="menuPage()">${I('<path d="M4 6h16M4 12h16M4 18h16"/>')}</button><span class="rmark">R</span></span>`
       : `<button onclick="go('find')" aria-label="رجوع">←</button>`}
@@ -310,7 +324,9 @@ async function profilePage(id, posts, none) {
       <span onclick="openUser('${esc(p.id)}')">${face(p.avatar_url)}</span><b dir="ltr">${esc(p.username)}</b>
       <button class="go" onclick="this.disabled=true;follow('${esc(p.id)}',false)">متابعة</button></div>`).join('')}</div>` : ''}
     <div class="tabs"><button class="${ptab === 'all' ? 'on' : ''}" aria-label="المنشورات" onclick="ptab='all';feed()">${I('<path d="M4 4h16v16H4zM4 9.500h16M4 15h16M9.500 4v16M15 4v16"/>')}</button>
-      <button class="${ptab === 'reel' ? 'on' : ''}" aria-label="ريلز" onclick="ptab='reel';feed()">${I(icon.reel)}</button></div>
+      <button class="${ptab === 'reel' ? 'on' : ''}" aria-label="ريلز" onclick="ptab='reel';feed()">${I(icon.reel)}</button>
+      <button class="${ptab === 'reposts' ? 'on' : ''}" aria-label="إعادة النشر" onclick="ptab='reposts';feed()">↻</button>
+      ${mine ? `<button class="${ptab === 'saves' ? 'on' : ''}" aria-label="المحفوظات" onclick="ptab='saves';feed()">${I('<path d="M6 3h12v18l-6-5-6 5z"/>')}</button>` : ''}</div>
     <div class="grid">${show.map(p => p.kind === 'reel' && !p.audio_url
       ? `<video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata"></video>`
       : `<span><img src="${esc(p.media_url)}" alt="" style="width:100%;height:100%;object-fit:cover">${p.audio_url ? `<audio src="${esc(p.audio_url)}" loop></audio>` : ''}</span>`).join('')}</div>${show.length ? '' : none}`;
@@ -462,10 +478,76 @@ function card(p) {
     ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" ></audio>` : `<video src="${esc(p.media_url)}" playsinline loop preload="metadata"></video>`)
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
   return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
-    <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>
+    <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>${extra(p)}
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
     <p>${esc(p.caption)}</p></article>`;
 }
+
+function extra(p) {
+  const id = Number(p.id);
+  const mine = list => list?.some(x => x.user_id === me.id) ? 'on' : '';
+  return `<button data-comment="${id}" aria-label="تعليق">${I('<path d="M21 12a9 9 0 0 1-13 8l-5 1 1.5-4.500A9 9 0 1 1 21 12z"/>')} <span>${p.comments?.[0]?.count ?? 0}</span></button>
+    <button data-repost="${id}" class="${mine(p.reposts)}" aria-label="إعادة نشر">${I('<path d="M17 3l4 4-4 4M21 7H8a4 4 0 0 0-4 4M7 21l-4-4 4-4M3 17h13a4 4 0 0 0 4-4"/>')} <span>${p.reposts?.length ?? 0}</span></button>
+    <button data-share="${esc(p.media_url)}" aria-label="مشاركة">${I(icon.send)}</button>
+    <button data-save="${id}" class="${mine(p.saves)}" aria-label="حفظ">${I('<path d="M6 3h12v18l-6-5-6 5z"/>')}</button>`;
+}
+async function toggle(btn, table, id) {
+  const on = btn.classList.contains('on');
+  btn.disabled = true;
+  const r = on
+    ? await db.from(table).delete().match({ post_id: id, user_id: me.id })
+    : await db.from(table).insert({ post_id: id });
+  btn.disabled = false;
+  if (r.error) return say(r.error.message);
+  btn.classList.toggle('on', !on);
+  const n = btn.querySelector('span');
+  if (n) n.textContent = Number(n.textContent) + (on ? -1 : 1);
+}
+async function share(url) {
+  try {
+    if (navigator.share) await navigator.share({ title: 'REVO', url });
+    else { await navigator.clipboard.writeText(url); say('انتسخ الرابط'); }
+  } catch { }
+}
+let cmPost = 0, cmButton = null;
+function closeComments() { $('cm').style.display = 'none'; }
+function openComments(id, btn) {
+  cmPost = id;
+  cmButton = btn;
+  $('cm').style.display = 'flex';
+  $('cm').innerHTML = `<div class="r"><b>التعليقات</b><button onclick="closeComments()" aria-label="إغلاق">✕</button></div><div id="cmList">…</div>
+    <div class="r"><input id="cmText" maxlength="500" placeholder="اكتب تعليق" onkeydown="if(event.key==='Enter')addComment()"><button class="go" onclick="addComment()">نشر</button></div>`;
+  loadComments();
+}
+async function loadComments() {
+  const id = cmPost;
+  const r = await db.from('comments').select('*, profiles!comments_user_id_fkey(username, avatar_url)').eq('post_id', id).order('created_at').limit(100);
+  if (r.error) return say(r.error.message);
+  if (id !== cmPost || !$('cmList')) return;
+  $('cmList').innerHTML = r.data.map(c => `<div class="c">${face(c.profiles?.avatar_url)}<span><b>${esc(c.profiles?.username)}</b><br>${esc(c.body)}</span>
+    ${c.user_id === me.id ? `<button onclick="removeComment(${Number(c.id)})">حذف</button>` : ''}</div>`).join('') || '<p>كون أول من يعلّق.</p>';
+  if (cmButton) cmButton.querySelector('span').textContent = r.data.length;
+}
+async function addComment() {
+  const body = $('cmText').value.trim();
+  if (!body) return;
+  $('cmText').value = '';
+  const r = await db.from('comments').insert({ post_id: cmPost, body });
+  if (r.error) { $('cmText').value = body; return say(r.error.message); }
+  loadComments();
+}
+async function removeComment(id) {
+  const r = await db.from('comments').delete().eq('id', id);
+  r.error ? say(r.error.message) : loadComments();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-comment], [data-repost], [data-share], [data-save]');
+  if (!b) return;
+  if (b.dataset.comment) openComments(Number(b.dataset.comment), b);
+  else if (b.dataset.repost) toggle(b, 'reposts', Number(b.dataset.repost));
+  else if (b.dataset.save) toggle(b, 'saves', Number(b.dataset.save));
+  else share(b.dataset.share);
+});
 
 async function like(btn, id) {
   if (btn.disabled) return;
@@ -546,6 +628,7 @@ function sync() {
 document.addEventListener('click', () => setTimeout(sync, 0));
 window.onpopstate = () => {
   if (history.state) return;
+  if ($('cm').style.display === 'flex') { closeComments(); return sync(); }
   if ($('sv').style.display === 'block') { shut(); return sync(); }
   if (tab !== 'home') { go('home'); return sync(); }
   feed();
