@@ -81,6 +81,14 @@ article img,article video{height:58vh;object-fit:cover;background:#000}
 .sf button{width:auto;background:#0008;border:0;border-radius:30px;padding:10px 20px}
 .views{position:absolute;bottom:0;inset-inline:0;max-height:60%;overflow:auto;background:#14101f;border-radius:18px 18px 0 0;padding:14px;display:grid;gap:10px}
 .views div{display:flex;gap:10px;align-items:center}
+.sf.reply{direction:ltr;justify-content:flex-start;gap:4px;align-items:center;inset-inline:8px}
+.sf.reply button{background:none;padding:8px;flex:none}.sf.reply svg{width:28px;height:28px}
+.sf.reply input{flex:1;min-width:0;direction:rtl;background:#0006;border:1px solid #ffffff80;border-radius:30px}
+.sf.reply .liked svg{fill:#ff2d4f;stroke:#ff2d4f}
+.chat{display:grid;gap:8px;padding:12px 12px 80px}.chat p{max-width:80%;padding:8px 12px;border-radius:16px;background:#1b1430;justify-self:end;overflow-wrap:anywhere}
+.chat p.mine{justify-self:start;background:#6d24c9}
+.send{position:fixed;bottom:0;inset-inline:0;max-width:470px;margin:auto;display:flex;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:#000}
+.send button{width:auto;flex:none}
 </style>
 </head>
 <body>
@@ -161,7 +169,7 @@ const soon = () => say('قريباً بالمرحلة الجاية');
 function nav() {
   $('nav').style.display = 'flex';
   $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
-    .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${t === 'msg' ? 'soon()' : `go('${t}')`}">${I(icon[i])}</button>`).join('');
+    .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${`go('${t}')`}">${I(icon[i])}</button>`).join('');
 }
 function go(t) { if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
 
@@ -249,6 +257,7 @@ async function feed() {
   const at = tab;
   watcher?.disconnect();
   if (at === 'find') return findPage();
+  if (at === 'msg') return inboxPage();
   let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username, avatar_url), likes(user_id)')
     .order('created_at', { ascending: false }).limit(30);
   if (at === 'reels') q = q.eq('kind', 'reel');
@@ -295,7 +304,7 @@ async function profilePage(id, posts, none) {
     <p class="bio">${esc(u.data.bio)}</p>
     <div class="btns">${mine
       ? `<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="shareMe()">مشاركة الملف الشخصي</button><button class="sq" aria-label="إضافة أشخاص" onclick="go('find')">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c1-8 13-8 14 0M19 7v6M16 10h6"/>')}</button>`
-      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button>`}</div>
+      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button><button onclick="openChat('${esc(id)}')">مراسلة</button>`}</div>
     ${people.length ? `<div class="sh2"><b>استكشاف الأشخاص</b><button onclick="go('find')">عرض الكل</button></div>
     <div class="sug">${people.map(p => `<div><button class="x" aria-label="إخفاء" onclick="this.parentElement.remove()">✕</button>
       <span onclick="openUser('${esc(p.id)}')">${face(p.avatar_url)}</span><b dir="ltr">${esc(p.username)}</b>
@@ -625,17 +634,95 @@ async function storyFooter(x) {
     };
     return;
   }
+  foot.className = 'sf reply';
+  foot.onpointerup = e => e.stopPropagation();
+  foot.innerHTML = `<button aria-label="مشاركة">${I(icon.send)}</button><button aria-label="إعجاب">${I(icon.heart)}</button><input placeholder="إرسال رسالة" maxlength="500" enterkeyhint="send">`;
+  const [share, heart, box] = foot.children;
+  const hold = () => {
+    clearTimeout(st);
+    const bar = $('sv').querySelector('.seg b');
+    if (bar) bar.style.animationPlayState = 'paused';
+    $('sv').querySelector('video')?.pause();
+  };
+  share.onclick = async () => {
+    hold();
+    try {
+      if (navigator.share) await navigator.share({ title: 'REVO', url: x.media_url });
+      else { await navigator.clipboard.writeText(x.media_url); say('انتسخ الرابط'); }
+    } catch { }
+  };
+  box.onfocus = hold;
+  box.onkeydown = async e => {
+    const text = box.value.trim();
+    if (e.key !== 'Enter' || !text) return;
+    box.value = '';
+    if (await sendMessage(x.user_id, 'رد على قصتك: ' + text)) say('انبعتت الرسالة');
+  };
   await db.from('story_views').upsert({ story_id: id, viewer_id: me.id }, { onConflict: 'story_id,viewer_id', ignoreDuplicates: true });
   const r = await db.from('story_views').select('liked').match({ story_id: id, viewer_id: me.id }).maybeSingle();
-  if (!foot.isConnected) return;
-  let liked = !!r.data?.liked;
-  foot.innerHTML = `<button aria-label="إعجاب">${liked ? '❤️' : '🤍'}</button>`;
-  foot.firstChild.onclick = async () => {
-    const u = await db.from('story_views').update({ liked: !liked }).match({ story_id: id, viewer_id: me.id });
+  heart.classList.toggle('liked', !!r.data?.liked);
+  heart.onclick = async () => {
+    const want = !heart.classList.contains('liked');
+    const u = await db.from('story_views').update({ liked: want }).match({ story_id: id, viewer_id: me.id });
     if (u.error) return say(u.error.message);
-    liked = !liked;
-    foot.firstChild.textContent = liked ? '❤️' : '🤍';
+    heart.classList.toggle('liked', want);
   };
+}
+
+let chatWith = null, chatTimer;
+async function sendMessage(to, body) {
+  const r = await db.from('messages').insert({ receiver_id: to, body: body.slice(0, 1000) });
+  if (r.error) say(r.error.message);
+  return !r.error;
+}
+async function inboxPage() {
+  nav();
+  const r = await db.from('messages')
+    .select('*, a:profiles!messages_sender_id_fkey(id, username, avatar_url), b:profiles!messages_receiver_id_fkey(id, username, avatar_url)')
+    .order('created_at', { ascending: false }).limit(200);
+  if (r.error) return say(r.error.message);
+  if (tab !== 'msg') return;
+  const seen = new Map();
+  r.data.forEach(m => {
+    const other = m.sender_id === me.id ? m.b : m.a;
+    if (!seen.has(other.id)) seen.set(other.id, { other, body: m.body });
+  });
+  $('app').innerHTML = `<div class="top"><span></span><b>الرسائل</b><span></span></div>` +
+    ([...seen.values()].map(c => `<button class="who" onclick="openChat('${esc(c.other.id)}')">${face(c.other.avatar_url)}<span><b>${esc(c.other.username)}</b><br>${esc(c.body.slice(0, 40))}</span></button>`).join('')
+    || '<p class="box">ما في رسائل لسا. افتح ملف أي شخص واضغط "مراسلة".</p>');
+}
+async function openChat(id) {
+  if ($('sv').style.display === 'block') shut();
+  tab = 'chat';
+  chatWith = id;
+  $('nav').style.display = 'none';
+  const u = await db.from('profiles').select('username').eq('id', id).single();
+  if (tab !== 'chat' || chatWith !== id) return;
+  $('app').innerHTML = `<div class="top"><button onclick="go('msg')" aria-label="رجوع">←</button><b dir="ltr">${esc(u.data?.username)}</b><span></span></div>
+    <div class="chat" id="chat"></div>
+    <div class="send"><input id="text" placeholder="اكتب رسالة" maxlength="1000" onkeydown="if(event.key==='Enter')reply()"><button class="go" onclick="reply()">إرسال</button></div>`;
+  clearInterval(chatTimer);
+  loadChat();
+  chatTimer = setInterval(loadChat, 5000);
+}
+async function loadChat() {
+  if (tab !== 'chat') return clearInterval(chatTimer);
+  const id = chatWith;
+  const r = await db.from('messages').select('*')
+    .or(`and(sender_id.eq.${me.id},receiver_id.eq.${id}),and(sender_id.eq.${id},receiver_id.eq.${me.id})`)
+    .order('created_at', { ascending: false }).limit(100);
+  const box = $('chat');
+  if (r.error || !box || chatWith !== id || box.dataset.n === String(r.data[0]?.id)) return;
+  box.dataset.n = r.data[0]?.id;
+  box.innerHTML = r.data.reverse().map(m => `<p class="${m.sender_id === me.id ? 'mine' : ''}">${esc(m.body)}</p>`).join('');
+  scrollTo(0, document.body.scrollHeight);
+}
+async function reply() {
+  const text = $('text').value.trim();
+  if (!text) return;
+  $('text').value = '';
+  if (await sendMessage(chatWith, text)) loadChat();
+  else $('text').value = text;
 }
 async function removeStory(id) {
   const r = await db.from('stories').delete().eq('id', id);
@@ -646,7 +733,7 @@ async function removeStory(id) {
 let y0 = 0;
 $('sv').onpointerdown = e => { x0 = e.clientX; y0 = e.clientY; };
 $('sv').onpointerup = e => {
-  if (e.target.closest('button')) return;
+  if (e.target.closest('button, input')) return;
   const d = e.clientX - x0;
   if (e.clientY - y0 > 80) { shut(); return sync(); }
   if (!$('sv').querySelector('.seg')) return;
