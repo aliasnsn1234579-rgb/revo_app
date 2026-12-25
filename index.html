@@ -548,7 +548,7 @@ let groups = [], gi = 0, si = 0, st = 0, x0 = 0;
 
 async function loadStories() {
   const since = new Date(Date.now() - 86400000).toISOString();
-  const r = await db.from('stories').select('*, profiles(username, avatar_url)').gt('created_at', since).order('created_at');
+  const r = await db.from('stories').select('*, profiles!stories_user_id_fkey(username, avatar_url)').gt('created_at', since).order('created_at');
   if (r.error) return say(r.error.message);
   const bar = $('stories');
   if (!bar) return;
@@ -612,7 +612,7 @@ async function storyFooter(x) {
   $('sv').appendChild(foot);
   const id = Number(x.id);
   if (x.user_id === me.id) {
-    const r = await db.from('story_views').select('liked, profiles(username, avatar_url)').eq('story_id', id).neq('viewer_id', me.id);
+    const r = await db.from('story_views').select('liked, profiles!story_views_viewer_id_fkey(username, avatar_url)').eq('story_id', id).neq('viewer_id', me.id);
     if (r.error || !foot.isConnected) return;
     foot.innerHTML = `<button>👁 ${r.data.length} مشاهدة · ❤️ ${r.data.filter(v => v.liked).length}</button>`;
     foot.firstChild.onclick = () => {
