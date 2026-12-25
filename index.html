@@ -191,7 +191,7 @@ async function reelsPage(list) {
       : `<video src="${esc(p.media_url)}" loop playsinline preload="metadata"></video>`;
     return `<section class="rl" data-id="${Number(p.id)}">${media}
       <div class="side"><button class="${liked ? 'liked' : ''}" data-like aria-label="إعجاب">${I(icon.heart)}<span>${p.likes.length}</span></button>${extra(p)}
-      ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
+      ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
       <div class="info"><div><span onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}</span><b onclick="openUser('${esc(p.user_id)}')">${esc(p.profiles?.username)}</b>
       ${p.user_id === me.id ? '' : `<button data-follow="${esc(p.user_id)}">${followed.has(p.user_id) ? 'متابَع' : 'متابعة'}</button>`}</div>
       <p>${esc(p.caption)}</p></div></section>`;
@@ -318,7 +318,7 @@ async function profilePage(id, posts, none) {
     <p class="bio">${esc(u.data.bio)}</p>
     <div class="btns">${mine
       ? `<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="shareMe()">مشاركة الملف الشخصي</button><button class="sq" aria-label="إضافة أشخاص" onclick="go('find')">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c1-8 13-8 14 0M19 7v6M16 10h6"/>')}</button>`
-      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button><button onclick="openChat('${esc(id)}')">مراسلة</button>`}</div>
+      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button><button onclick="openChat('${esc(id)}')">مراسلة</button><button onclick="blockUser('${esc(id)}')">حظر</button><button onclick="reportPage('${esc(id)}', null)">إبلاغ</button>`}</div>
     ${people.length ? `<div class="sh2"><b>استكشاف الأشخاص</b><button onclick="go('find')">عرض الكل</button></div>
     <div class="sug">${people.map(p => `<div><button class="x" aria-label="إخفاء" onclick="this.parentElement.remove()">✕</button>
       <span onclick="openUser('${esc(p.id)}')">${face(p.avatar_url)}</span><b dir="ltr">${esc(p.username)}</b>
@@ -338,7 +338,46 @@ function subPage(title, body) {
   $('app').innerHTML = `<div class="top"><button onclick="go('me')" aria-label="رجوع">←</button><b>${title}</b><span></span></div><div class="box">${body}</div>`;
 }
 function menuPage() {
-  subPage('القائمة', '<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="logout()">تسجيل الخروج</button>');
+  subPage('القائمة', '<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="blockedPage()">الحسابات المحظورة</button><button onclick="logout()">تسجيل الخروج</button><button onclick="deletePage()" style="color:#ff6b7f">حذف الحساب</button>');
+}
+async function blockUser(id) {
+  if (!confirm('تحظر هالحساب؟ ما رح تشوفو منشورات بعض ولا يقدر يراسلك.')) return;
+  const r = await db.from('blocks').insert({ blocked_id: id });
+  if (r.error) return say(r.error.message);
+  await db.from('follows').delete().match({ follower_id: me.id, following_id: id });
+  say('انحظر الحساب');
+  go('home');
+}
+async function blockedPage() {
+  const r = await db.from('blocks').select('blocked_id, profiles!blocks_blocked_id_fkey(username, avatar_url)').eq('blocker_id', me.id);
+  if (r.error) return say(r.error.message);
+  subPage('الحسابات المحظورة', r.data.map(b => `<button onclick="unblock('${esc(b.blocked_id)}')">${esc(b.profiles?.username)} · إلغاء الحظر</button>`).join('') || '<p>ما في حسابات محظورة.</p>');
+}
+async function unblock(id) {
+  const r = await db.from('blocks').delete().match({ blocker_id: me.id, blocked_id: id });
+  r.error ? say(r.error.message) : blockedPage();
+}
+function reportPage(userId, postId) {
+  subPage('إبلاغ', `<select id="why"><option>محتوى مزعج</option><option>إساءة أو تنمّر</option><option>محتوى غير لائق</option><option>حساب مزيف أو احتيال</option></select>
+    <button class="go" onclick="sendReport('${esc(userId)}', ${postId ? Number(postId) : null})">إرسال البلاغ</button>`);
+}
+async function sendReport(userId, postId) {
+  const r = await db.from('reports').insert({ user_id: userId, post_id: postId, reason: $('why').value });
+  if (r.error) return say(r.error.message);
+  say('وصل البلاغ');
+  go('home');
+}
+function deletePage() {
+  subPage('حذف الحساب', `<p>رح ينحذف حسابك ومنشوراتك ورسائلك نهائياً. اكتب "حذف" للتأكيد.</p><input id="sure"><button class="go" onclick="deleteAccount()">حذف نهائي</button>`);
+}
+async function deleteAccount() {
+  if ($('sure').value.trim() !== 'حذف') return say('اكتب كلمة حذف');
+  const files = await db.storage.from('media').list(me.id, { limit: 1000 });
+  if (files.data?.length) await db.storage.from('media').remove(files.data.map(f => `${me.id}/${f.name}`));
+  const r = await db.rpc('delete_me');
+  if (r.error) return say(r.error.message);
+  await db.auth.signOut({ scope: 'local' });
+  location.reload();
 }
 async function editPage() {
   const r = await db.from('profiles').select('display_name, bio').eq('id', me.id).single();
@@ -479,7 +518,7 @@ function card(p) {
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
   return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>${extra(p)}
-    ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
+    ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
     <p>${esc(p.caption)}</p></article>`;
 }
 
