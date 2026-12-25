@@ -74,12 +74,16 @@ main:has(.feed){padding-bottom:0}main:has(.feed) h1{display:none}
 .modes{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;background:#14101fee;border-radius:30px;padding:6px;white-space:nowrap}
 .modes button{width:auto;background:none;border:0;padding:6px 18px;color:#888}.modes button.on{color:#fff;font-weight:700}
 .prev{width:100%;max-height:55vh;object-fit:contain}
+article img,article video{height:58vh;object-fit:cover;background:#000}
+#up{position:fixed;top:env(safe-area-inset-top,0px);inset-inline:0;z-index:9;background:#4d1699;text-align:center;padding:6px;font-size:13px;display:none}
+.seg i{overflow:hidden}.seg i b{display:block;height:100%;background:#fff;width:0;animation:fill linear forwards}@keyframes fill{to{width:100%}}
 </style>
 </head>
 <body>
 <main id="app"><h1>REVO</h1></main>
 <nav id="nav"></nav>
 <div id="sv"></div>
+<div id="up" role="status"></div>
 <input id="storyFile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden onchange="addStory(this)">
 <div id="msg" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -155,7 +159,7 @@ function nav() {
   $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
     .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${t === 'msg' ? 'soon()' : `go('${t}')`}">${I(icon[i])}</button>`).join('');
 }
-function go(t) { tab = t; feed(); scrollTo(0, 0); }
+function go(t) { if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
 
 let watcher, startId = null;
 async function reelsPage(list) {
@@ -256,7 +260,7 @@ async function feed() {
   $('app').innerHTML = `<div class="top"><button aria-label="الإشعارات" onclick="soon()">${I(icon.heart)}</button><h1>REVO</h1><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
     ${at === 'home' ? '<div id="stories"></div>' : ''}
     ${r.data.map(card).join('') || none}`;
-  if (at === 'home') loadStories();
+  if (at === 'home') { loadStories(); autoPlay(); }
 }
 
 let ptab = 'all';
@@ -404,31 +408,40 @@ async function upload(file, tag) {
   if (r.error) throw r.error;
   return db.storage.from('media').getPublicUrl(path).data.publicUrl;
 }
-async function publish() {
-  const f = picked[sel].file, video = f.type.startsWith('video'), tune = $('tune')?.files[0];
+let uploading = 0;
+function publish() {
+  const item = picked[sel], f = item.file, video = f.type.startsWith('video'), tune = $('tune')?.files[0];
   const kind = mode, caption = $('caption')?.value.trim();
   if (kind === 'ريلز' && !video && !tune) return say('أضف نغمة للصورة');
   if (f.size > 20 * 1024 * 1024 || tune?.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
-  const btn = $('send');
-  btn.disabled = true;
-  btn.textContent = 'عم يرفع…';
+  picked.splice(sel, 1);
+  sel = -1;
+  go('home');
+  send(item, kind, caption, tune, video);
+}
+function progress(d) {
+  uploading += d;
+  $('up').style.display = uploading ? 'block' : 'none';
+  $('up').textContent = 'عم يرفع… لا تسكّر التطبيق';
+}
+async function send(item, kind, caption, tune, video) {
+  progress(1);
   try {
-    const url = await upload(f, 'media');
+    const url = await upload(item.file, 'media');
     const audio = tune ? await upload(tune, 'tune') : null;
     const r = kind === 'قصة'
       ? await db.from('stories').insert({ media_url: url, is_video: video })
       : await db.from('posts').insert({ kind: kind === 'ريلز' ? 'reel' : 'post', caption, media_url: url, audio_url: audio });
     if (r.error) throw r.error;
+    say('انتشر');
+    if (tab === 'home') feed();
   } catch (e) {
-    btn.disabled = false;
-    btn.textContent = 'نشر';
-    return say(e.message);
+    picked.unshift(item);
+    say('ما انرفع: ' + e.message);
   }
-  picked.splice(sel, 1);
-  sel = -1;
-  say('انتشر');
-  go(kind === 'ريلز' ? 'reels' : 'home');
+  progress(-1);
 }
+window.onbeforeunload = () => uploading ? true : undefined;
 
 function card(p) {
   const liked = p.likes.some(l => l.user_id === me.id);
@@ -436,16 +449,23 @@ function card(p) {
     ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" ></audio>` : `<video src="${esc(p.media_url)}" playsinline loop preload="metadata"></video>`)
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
   return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
-    <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(${Number(p.id)},${liked})">${I(icon.heart)} ${p.likes.length}</button>
+    <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
     <p>${esc(p.caption)}</p></article>`;
 }
 
-async function like(id, liked) {
+async function like(btn, id) {
+  if (btn.disabled) return;
+  const liked = btn.classList.contains('liked');
+  btn.disabled = true;
   const r = liked
     ? await db.from('likes').delete().match({ post_id: id, user_id: me.id })
     : await db.from('likes').insert({ post_id: id });
-  r.error ? say(r.error.message) : feed();
+  btn.disabled = false;
+  if (r.error) return say(r.error.message);
+  btn.classList.toggle('liked', !liked);
+  const n = btn.querySelector('span');
+  n.textContent = Number(n.textContent) + (liked ? -1 : 1);
 }
 async function removePost(id) {
   const r = await db.from('posts').delete().eq('id', id);
@@ -453,18 +473,70 @@ async function removePost(id) {
 }
 async function logout() { await db.auth.signOut(); tab = 'home'; $('nav').style.display = 'none'; loginPage(); }
 
+let tapTimer = 0, tapEl = null;
+function popHeart(x, y) {
+  const h = document.createElement('div');
+  h.className = 'pop';
+  h.textContent = '❤️';
+  h.style.cssText = `left:${x}px;top:${y}px`;
+  document.body.appendChild(h);
+  setTimeout(() => h.remove(), 800);
+}
 document.addEventListener('click', e => {
   if (e.target.closest('.rl')) return;
   const el = e.target.closest('article video, article img, .grid video, .grid img');
   if (!el) return;
-  const post = el.closest('article[data-reel="1"]');
-  if (post && tab === 'home') { startId = post.dataset.id; return go('reels'); }
-  const media = el.tagName === 'VIDEO' ? el : el.nextElementSibling?.tagName === 'AUDIO' ? el.nextElementSibling : null;
-  if (!media) return;
-  if (!media.paused) return media.pause();
-  document.querySelectorAll('video, audio').forEach(m => m.pause());
-  media.play().catch(() => say('ما قدر يشتغل المقطع'));
+  const art = el.closest('article');
+  if (!art) {
+    const media = el.tagName === 'VIDEO' ? el : el.nextElementSibling;
+    if (media?.play) media.paused ? media.play().catch(() => {}) : media.pause();
+    return;
+  }
+  if (tapTimer && tapEl === el) {
+    clearTimeout(tapTimer);
+    tapTimer = 0;
+    popHeart(e.clientX, e.clientY);
+    const btn = art.querySelector('.acts button[aria-label="إعجاب"]');
+    if (!btn.classList.contains('liked')) like(btn, Number(art.dataset.id));
+    return;
+  }
+  clearTimeout(tapTimer);
+  tapEl = el;
+  tapTimer = setTimeout(() => {
+    tapTimer = 0;
+    if (!el.isConnected) return;
+    if (art.dataset.reel === '1') { startId = art.dataset.id; return go('reels'); }
+    $('sv').style.display = 'block';
+    $('sv').innerHTML = `<img src="${esc(el.src)}" alt=""><div class="sh"><div><button class="x" onclick="shut()" aria-label="إغلاق">✕</button></div></div>`;
+    sync();
+  }, 300);
 });
+
+let homeWatch;
+function autoPlay() {
+  homeWatch?.disconnect();
+  homeWatch = new IntersectionObserver(list => list.forEach(x => {
+    const m = x.target.querySelector('video, audio');
+    if (!m) return;
+    if (x.intersectionRatio >= .6 && $('sv').style.display !== 'block') {
+      m.loop = true;
+      m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+    } else m.pause();
+  }), { threshold: [0, .6] });
+  document.querySelectorAll('article').forEach(a => homeWatch.observe(a));
+}
+
+// زر الرجوع بالموبايل
+function sync() {
+  const away = tab !== 'home' || $('sv').style.display === 'block';
+  if (away && !history.state) history.pushState(1, '');
+  else if (!away && history.state) history.back();
+}
+document.addEventListener('click', () => setTimeout(sync, 0));
+window.onpopstate = () => {
+  if ($('sv').style.display === 'block') shut();
+  else if (tab !== 'home') go('home');
+};
 
 let groups = [], gi = 0, si = 0, st = 0, x0 = 0;
 
@@ -510,13 +582,17 @@ function show(g, i) {
   const list = groups[g], x = list[i];
   $('sv').style.display = 'block';
   $('sv').innerHTML = `${x.is_video ? `<video src="${esc(x.media_url)}" autoplay playsinline></video>` : `<img src="${esc(x.media_url)}" alt="">`}
-    <div class="sh"><div class="seg">${list.map((_, k) => `<i class="${k <= i ? 'done' : ''}"></i>`).join('')}</div>
+    <div class="sh"><div class="seg">${list.map((_, k) => `<i class="${k < i ? 'done' : ''}">${k === i ? '<b></b>' : ''}</i>`).join('')}</div>
     <div>${face(x.profiles?.avatar_url)}<b>${esc(x.profiles?.username)}</b><button class="x" onclick="shut()" aria-label="إغلاق">✕</button>
     ${x.user_id === me.id ? `<button onclick="removeStory(${Number(x.id)})">حذف</button>` : ''}</div></div>`;
   const media = $('sv').firstElementChild;
-  const wait = () => { clearTimeout(st); st = setTimeout(next, 5000); };
+  document.querySelectorAll('article video, article audio').forEach(m => m.pause());
+  const bar = $('sv').querySelector('.seg b');
+  const run = sec => { bar.style.animationDuration = sec + 's'; };
+  const wait = () => { clearTimeout(st); run(10); st = setTimeout(next, 10000); };
   if (x.is_video) {
     media.onended = next;
+    media.onloadedmetadata = () => run(media.duration);
     media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
   } else if (media.complete) wait();
   else media.onload = () => { if (media.isConnected) wait(); };
@@ -529,10 +605,13 @@ async function removeStory(id) {
   shut();
   loadStories();
 }
-$('sv').onpointerdown = e => { x0 = e.clientX; };
+let y0 = 0;
+$('sv').onpointerdown = e => { x0 = e.clientX; y0 = e.clientY; };
 $('sv').onpointerup = e => {
   if (e.target.closest('button')) return;
   const d = e.clientX - x0;
+  if (e.clientY - y0 > 80) { shut(); return sync(); }
+  if (!$('sv').querySelector('.seg')) return;
   if (Math.abs(d) > 50) return show(gi + (d > 0 ? 1 : -1), 0);
   const box = $('sv').getBoundingClientRect();
   e.clientX > box.right - box.width / 4 ? prev() : next();
