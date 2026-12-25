@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>REVO</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@900&family=Ewert&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;background:#000;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+body{background:#000;color:#fff;font-family:system-ui,sans-serif}
+main{max-width:470px;margin:auto;padding-bottom:30px}
+h1{font:30px 'Ewert',serif;color:#8340d6;direction:ltr;text-align:center;padding:12px}
+input,select,button{font:inherit;color:#fff;background:#0f0a1c;border:1px solid #2a1248;border-radius:12px;padding:11px;width:100%}
+button{cursor:pointer}
+.go{background:#6d24c9}
+.box{display:grid;gap:10px;padding:14px}
+.bar{display:flex;gap:8px;padding:0 14px 12px}
+article{border-top:1px solid #2a1248;padding:10px 0}
+article header,article p,.acts{padding:6px 14px}
+article img,article video{width:100%;display:block}
+.acts{display:flex;gap:8px}
+.acts button{width:auto}
+#msg{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));inset-inline:12px;background:#4d1699;border-radius:12px;padding:12px;text-align:center;display:none}
+main{padding-bottom:90px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+button{transition:opacity .2s}
+.top{direction:ltr;display:flex;justify-content:space-between;align-items:center;padding:4px 12px;border-bottom:1px solid #2a1248}
+.top h1{padding:8px}.top button,.acts button{width:auto;background:none;border:0;padding:6px}
+.story{width:62px;font-size:12px;text-align:center;padding:8px 14px;background:none;border:0;width:auto}
+.av{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#0f0a1c;border:2px solid #5a14b8;flex:none}
+.story .av{width:58px;height:58px;margin:0 auto 4px}
+article header{display:flex;gap:10px;align-items:center}
+.liked svg{fill:#ff2d4f;stroke:#ff2d4f}
+nav{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));inset-inline:14px;max-width:440px;margin:auto;display:none;direction:ltr;background:#08040f;border:1px solid #2a1248;border-radius:32px;padding:4px}
+nav button{background:none;border:0}nav button.on{color:#8340d6}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}.grid>*{width:100%;aspect-ratio:3/4;object-fit:cover;background:#0f0a1c}
+.stats{display:flex;justify-content:space-around;text-align:center;padding:10px}
+.av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.who{display:flex;gap:10px;align-items:center;text-align:start;background:none;border:0;padding:6px 14px}
+.who .av{width:40px;height:40px}
+.av{overflow:hidden;grid-template:100%/100%}.av img{min-width:0;min-height:0}.stats{align-items:center}.stats .av{width:76px;height:76px}
+.feed{height:100vh;height:100dvh;overflow-y:auto;scroll-snap-type:y mandatory;margin-bottom:-30px}
+main:has(.feed){padding-bottom:0}main:has(.feed) h1{display:none}
+.rl{height:100%;position:relative;scroll-snap-align:start;background:#000;overflow:hidden}
+.rl>video,.rl>img{width:100%;height:100%;object-fit:contain}
+.side{position:absolute;left:8px;bottom:100px;display:grid;gap:14px;justify-items:center;z-index:2}
+.side button{width:auto;background:none;border:0;display:grid;justify-items:center;gap:2px;text-shadow:0 1px 3px #000}
+.info{position:absolute;right:12px;left:70px;bottom:90px;display:grid;gap:8px;text-shadow:0 1px 3px #000;z-index:2}
+.info div{display:flex;gap:8px;align-items:center}.info button{width:auto;padding:4px 14px;background:#0006;border:1px solid #fff}
+.pop{position:fixed;z-index:5;font-size:80px;pointer-events:none;transform:translate(-50%,-50%);animation:pop .8s forwards}
+@keyframes pop{40%{transform:translate(-50%,-70%) scale(1.2)}to{transform:translate(-50%,-130%);opacity:0}}
+#stories{display:flex;overflow-x:auto;border-bottom:1px solid #2a1248}
+#stories .story{flex:none;width:80px;padding:8px;overflow:hidden;white-space:nowrap}
+#stories .av{border-color:#8340d6}#stories .none .av{border-color:#333}
+#sv{position:fixed;inset:0;z-index:8;background:#000;display:none;max-width:470px;margin:auto;touch-action:none}
+#sv>img,#sv>video{width:100%;height:100%;object-fit:contain}
+.sh{position:absolute;top:env(safe-area-inset-top,0px);inset-inline:0;padding:10px;display:grid;gap:8px}
+.seg{display:flex;gap:4px}.seg i{flex:1;height:3px;background:#fff4}.seg i.done{background:#fff}
+.sh div:last-child{display:flex;gap:8px;align-items:center}.sh button{width:auto;background:#0006;border:0}.sh .x{margin-inline-start:auto}
+.rmark{font:900 30px 'Cinzel Decorative',serif;color:#8340d6;padding:0 8px}
+.ph{display:flex;align-items:center;gap:12px;padding:12px 14px}.ph .av{width:84px;height:84px}
+.ph>div{flex:1;min-width:0}.ph .stats{padding:6px 0 0;font-size:14px}
+.bio{padding:0 14px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.btns{display:flex;gap:6px;padding:0 14px 10px}.btns button{padding:8px;font-size:14px}.btns .sq{width:46px;flex:none}
+.sug{display:flex;gap:8px;overflow-x:auto;padding:6px 14px 12px}
+.sug>div{flex:none;width:140px;position:relative;display:grid;gap:8px;justify-items:center;border:1px solid #2a1248;border-radius:12px;padding:14px 8px}
+.sug .av{width:80px;height:80px}.sug .x{position:absolute;top:4px;left:4px;width:auto;background:none;border:0;padding:4px}
+.sug button.go{padding:6px}.sh2{display:flex;justify-content:space-between;align-items:center;padding:0 14px}.sh2 button{width:auto;background:none;border:0;color:#a96bff}
+.tabs{display:flex;border-bottom:1px solid #2a1248}.tabs button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent}.tabs button.on{border-color:#8340d6}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.gal>*{aspect-ratio:9/16;width:100%;padding:0;border:0;border-radius:0;background:#14101f;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+.gal img,.gal video{width:100%;height:100%;object-fit:cover}.gal .sel{outline:3px solid #8340d6;outline-offset:-3px}
+.modes{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;background:#14101fee;border-radius:30px;padding:6px;white-space:nowrap}
+.modes button{width:auto;background:none;border:0;padding:6px 18px;color:#888}.modes button.on{color:#fff;font-weight:700}
+.prev{width:100%;max-height:55vh;object-fit:contain}
+article img,article video{height:58vh;object-fit:cover;background:#000}
+#up{position:fixed;top:env(safe-area-inset-top,0px);inset-inline:0;z-index:9;background:#4d1699;text-align:center;padding:6px;font-size:13px;display:none}
+.seg i{overflow:hidden}.seg i b{display:block;height:100%;background:#fff;width:0;animation:fill linear forwards}@keyframes fill{to{width:100%}}
+.sf{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));inset-inline:14px;display:flex;justify-content:center}
+.sf button{width:auto;background:#0008;border:0;border-radius:30px;padding:10px 20px}
+.views{position:absolute;bottom:0;inset-inline:0;max-height:60%;overflow:auto;background:#14101f;border-radius:18px 18px 0 0;padding:14px;display:grid;gap:10px}
+.views div{display:flex;gap:10px;align-items:center}
+.sf.reply{direction:ltr;justify-content:flex-start;gap:4px;align-items:center;inset-inline:8px}
+.sf.reply button{background:none;padding:8px;flex:none}.sf.reply svg{width:28px;height:28px}
+.sf.reply input{flex:1;min-width:0;direction:rtl;background:#0006;border:1px solid #ffffff80;border-radius:30px}
+.sf.reply .liked svg{fill:#ff2d4f;stroke:#ff2d4f}
+.chat{display:grid;gap:8px;padding:12px 12px 80px}.chat p{max-width:80%;padding:8px 12px;border-radius:16px;background:#1b1430;justify-self:end;overflow-wrap:anywhere}
+.chat p.mine{justify-self:start;background:#6d24c9}
+.send{position:fixed;bottom:0;inset-inline:0;max-width:470px;margin:auto;display:flex;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:#000}
+.send button{width:auto;flex:none}
+</style>
+</head>
+<body>
+<main id="app"><h1>REVO</h1></main>
+<nav id="nav"></nav>
+<div id="sv"></div>
+<div id="up" role="status"></div>
+<input id="storyFile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden onchange="addStory(this)">
+<div id="msg" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db = supabase.createClient(
+  'https://cumgjugtkcmdxdpiiwkw.supabase.co',
+  'sb_publishable_qvEr0jVFdXjFnm6ukanupQ_gv3gjZuJ'
+);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let me = null, timer;
+
+function say(text) {
+  $('msg').textContent = text;
+  $('msg').style.display = 'block';
+  clearTimeout(timer);
+  timer = setTimeout(() => $('msg').style.display = 'none', 5000);
+}
+function page(html) { $('app').innerHTML = '<h1>REVO</h1>' + html; }
+
+async function start() {
+  const { data } = await db.auth.getSession();
+  me = data.session?.user;
+  if (!me) return loginPage();
+  const p = await db.from('profiles').select('username').eq('id', me.id).maybeSingle();
+  if (p.error) return say(p.error.message);
+  p.data ? feed() : namePage();
+}
+
+function loginPage() {
+  page(`<div class="box">
+    <input id="email" type="email" placeholder="الإيميل" dir="ltr">
+    <input id="pass" type="password" placeholder="كلمة السر (6 أحرف أو أكثر)" dir="ltr">
+    <button class="go" onclick="auth(false)">تسجيل الدخول</button>
+    <button onclick="auth(true)">إنشاء حساب جديد</button></div>`);
+}
+async function auth(isNew) {
+  const creds = { email: $('email').value.trim(), password: $('pass').value };
+  const r = isNew ? await db.auth.signUp(creds) : await db.auth.signInWithPassword(creds);
+  if (r.error) return say(r.error.message);
+  if (!r.data.session) return say('افتح إيميلك وأكّد الحساب، بعدين سجّل دخول');
+  start();
+}
+
+function namePage() {
+  page(`<div class="box"><p>اختار اسم المستخدم (أحرف إنكليزية وأرقام)</p>
+    <input id="name" dir="ltr" maxlength="32">
+    <button class="go" onclick="saveName()">حفظ</button></div>`);
+}
+async function saveName() {
+  const r = await db.from('profiles').insert({ id: me.id, username: $('name').value.trim() });
+  if (r.error) return say('الاسم مأخوذ أو فيه رموز غير مسموحة');
+  feed();
+}
+
+const I = d => `<svg viewBox="0 0 24 24">${d}</svg>`;
+const icon = {
+  home: '<path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/>',
+  reel: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M10 8l6 4-6 4z"/>',
+  send: '<path d="M21 3 3 10l7 3 3 8z"/>',
+  find: '<circle cx="10.500" cy="10.500" r="7"/><path d="m16 16 5 5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0z"/>',
+  heart: '<path d="M12 20S3 15 3 8.500A4.500 4.500 0 0 1 12 6a4.500 4.500 0 0 1 9 2.500C21 15 12 20 12 20z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>'
+};
+let tab = 'home', viewId = null;
+const face = url => `<span class="av">${String(url || '').startsWith('https://') ? `<img src="${esc(url)}" alt="">` : I(icon.user)}</span>`;
+function openUser(id) { if (id === me.id) return go('me'); viewId = id; go('user'); }
+const soon = () => say('قريباً بالمرحلة الجاية');
+
+function nav() {
+  $('nav').style.display = 'flex';
+  $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
+    .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${`go('${t}')`}">${I(icon[i])}</button>`).join('');
+}
+function go(t) { if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
+
+let watcher, startId = null;
+async function reelsPage(list) {
+  const f = await db.from('follows').select('following_id').eq('follower_id', me.id);
+  if (tab !== 'reels') return;
+  const followed = new Set((f.data || []).map(x => x.following_id));
+  $('app').innerHTML = list.length ? `<div class="feed">${list.map(p => {
+    const liked = p.likes.some(l => l.user_id === me.id);
+    const media = p.audio_url
+      ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" loop></audio>`
+      : `<video src="${esc(p.media_url)}" loop playsinline preload="metadata"></video>`;
+    return `<section class="rl" data-id="${Number(p.id)}">${media}
+      <div class="side"><button class="${liked ? 'liked' : ''}" data-like aria-label="إعجاب">${I(icon.heart)}<span>${p.likes.length}</span></button>
+      ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
+      <div class="info"><div><span onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}</span><b onclick="openUser('${esc(p.user_id)}')">${esc(p.profiles?.username)}</b>
+      ${p.user_id === me.id ? '' : `<button data-follow="${esc(p.user_id)}">${followed.has(p.user_id) ? 'متابَع' : 'متابعة'}</button>`}</div>
+      <p>${esc(p.caption)}</p></div></section>`;
+  }).join('')}</div>` : '<h1>REVO</h1><p class="box">ما في ريلز لسا. اضغط + من الرئيسية وانشر فيديو.</p>';
+  watcher = new IntersectionObserver(entries => entries.forEach(e => {
+    const m = e.target.querySelector('video,audio');
+    if (!m) return;
+    if (e.intersectionRatio >= .6) m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+    else m.pause();
+  }), { threshold: [0, .6] });
+  document.querySelectorAll('.rl').forEach(wire);
+  const first = startId && document.querySelector(`.rl[data-id="${Number(startId)}"]`);
+  if (first) first.parentElement.scrollTop = first.offsetTop - first.parentElement.offsetTop;
+  startId = null;
+}
+function wire(box) {
+  const media = box.querySelector('video,audio');
+  const heart = box.querySelector('[data-like]');
+  let wait = 0, busy = false;
+  async function setLike(want) {
+    if (busy || heart.classList.contains('liked') === want) return;
+    busy = true;
+    const id = Number(box.dataset.id);
+    const r = want
+      ? await db.from('likes').insert({ post_id: id })
+      : await db.from('likes').delete().match({ post_id: id, user_id: me.id });
+    busy = false;
+    if (r.error) return say(r.error.message);
+    heart.classList.toggle('liked', want);
+    const n = heart.querySelector('span');
+    n.textContent = Number(n.textContent) + (want ? 1 : -1);
+  }
+  box.onclick = async e => {
+    if (e.target.closest('[data-like]')) return setLike(!heart.classList.contains('liked'));
+    const fb = e.target.closest('[data-follow]');
+    if (fb) {
+      const on = fb.textContent === 'متابَع', id = fb.dataset.follow;
+      fb.disabled = true;
+      const r = on
+        ? await db.from('follows').delete().match({ follower_id: me.id, following_id: id })
+        : await db.from('follows').insert({ following_id: id });
+      fb.disabled = false;
+      if (r.error) return say(r.error.message);
+      return document.querySelectorAll(`[data-follow="${id}"]`).forEach(b => b.textContent = on ? 'متابعة' : 'متابَع');
+    }
+    if (e.target.closest('button,.info')) return;
+    if (wait) {
+      clearTimeout(wait);
+      wait = 0;
+      const h = document.createElement('div');
+      h.className = 'pop';
+      h.textContent = '❤️';
+      h.style.cssText = `left:${e.clientX}px;top:${e.clientY}px`;
+      document.body.appendChild(h);
+      setTimeout(() => h.remove(), 800);
+      return setLike(true);
+    }
+    wait = setTimeout(() => {
+      wait = 0;
+      if (!media || !media.isConnected) return;
+      if (media.muted) { media.muted = false; media.play(); }
+      else media.paused ? media.play() : media.pause();
+    }, 280);
+  };
+  watcher.observe(box);
+}
+
+async function feed() {
+  const at = tab;
+  watcher?.disconnect();
+  if (at === 'find') return findPage();
+  if (at === 'msg') return inboxPage();
+  let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username, avatar_url), likes(user_id)')
+    .order('created_at', { ascending: false }).limit(30);
+  if (at === 'reels') q = q.eq('kind', 'reel');
+  if (at === 'me') q = q.eq('user_id', me.id);
+  if (at === 'user') q = q.eq('user_id', viewId);
+  const r = await q;
+  if (r.error) return say(r.error.message);
+  if (at !== tab) return;
+  nav();
+  if (at === 'reels') return reelsPage(r.data);
+  const none = '<p class="box">ما في منشورات لسا.</p>';
+  if (at === 'me' || at === 'user') return profilePage(at === 'me' ? me.id : viewId, r.data, none);
+  $('app').innerHTML = `<div class="top"><button aria-label="الإشعارات" onclick="soon()">${I(icon.heart)}</button><h1>REVO</h1><button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button></div>
+    ${at === 'home' ? '<div id="stories"></div>' : ''}
+    ${r.data.map(card).join('') || none}`;
+  if (at === 'home') { loadStories(); autoPlay(); }
+}
+
+let ptab = 'all';
+async function profilePage(id, posts, none) {
+  const mine = id === me.id;
+  const [u, followers, following, f] = await Promise.all([
+    db.from('profiles').select('username, avatar_url, display_name, bio').eq('id', id).single(),
+    db.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', id),
+    db.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', id),
+    db.from('follows').select('following_id').eq('follower_id', me.id)
+  ]);
+  if (u.error) return say(u.error.message);
+  let people = [];
+  if (mine) {
+    const all = await db.from('profiles').select('id, username, avatar_url').neq('id', me.id).limit(30);
+    const done = new Set((f.data || []).map(x => x.following_id));
+    people = (all.data || []).filter(p => !done.has(p.id)).slice(0, 8);
+  }
+  if (tab !== (mine ? 'me' : 'user') || (!mine && viewId !== id)) return;
+  const followed = (f.data || []).some(x => x.following_id === id);
+  const show = ptab === 'reel' ? posts.filter(p => p.kind === 'reel') : posts;
+  $('app').innerHTML = `<div class="top">${mine
+      ? `<span><button aria-label="القائمة" onclick="menuPage()">${I('<path d="M4 6h16M4 12h16M4 18h16"/>')}</button><span class="rmark">R</span></span>`
+      : `<button onclick="go('find')" aria-label="رجوع">←</button>`}
+      <b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : '<span></span>'}</div>
+    <div class="ph">${face(u.data.avatar_url)}<div><b>${esc(u.data.display_name || u.data.username)}</b>
+      <div class="stats"><span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div></div></div>
+    <p class="bio">${esc(u.data.bio)}</p>
+    <div class="btns">${mine
+      ? `<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="shareMe()">مشاركة الملف الشخصي</button><button class="sq" aria-label="إضافة أشخاص" onclick="go('find')">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c1-8 13-8 14 0M19 7v6M16 10h6"/>')}</button>`
+      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button><button onclick="openChat('${esc(id)}')">مراسلة</button>`}</div>
+    ${people.length ? `<div class="sh2"><b>استكشاف الأشخاص</b><button onclick="go('find')">عرض الكل</button></div>
+    <div class="sug">${people.map(p => `<div><button class="x" aria-label="إخفاء" onclick="this.parentElement.remove()">✕</button>
+      <span onclick="openUser('${esc(p.id)}')">${face(p.avatar_url)}</span><b dir="ltr">${esc(p.username)}</b>
+      <button class="go" onclick="this.disabled=true;follow('${esc(p.id)}',false)">متابعة</button></div>`).join('')}</div>` : ''}
+    <div class="tabs"><button class="${ptab === 'all' ? 'on' : ''}" aria-label="المنشورات" onclick="ptab='all';feed()">${I('<path d="M4 4h16v16H4zM4 9.500h16M4 15h16M9.500 4v16M15 4v16"/>')}</button>
+      <button class="${ptab === 'reel' ? 'on' : ''}" aria-label="ريلز" onclick="ptab='reel';feed()">${I(icon.reel)}</button></div>
+    <div class="grid">${show.map(p => p.kind === 'reel' && !p.audio_url
+      ? `<video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata"></video>`
+      : `<span><img src="${esc(p.media_url)}" alt="" style="width:100%;height:100%;object-fit:cover">${p.audio_url ? `<audio src="${esc(p.audio_url)}" loop></audio>` : ''}</span>`).join('')}</div>${show.length ? '' : none}`;
+}
+
+function subPage(title, body) {
+  tab = 'edit';
+  $('nav').style.display = 'none';
+  $('app').innerHTML = `<div class="top"><button onclick="go('me')" aria-label="رجوع">←</button><b>${title}</b><span></span></div><div class="box">${body}</div>`;
+}
+function menuPage() {
+  subPage('القائمة', '<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="logout()">تسجيل الخروج</button>');
+}
+async function editPage() {
+  const r = await db.from('profiles').select('display_name, bio').eq('id', me.id).single();
+  if (r.error) return say(r.error.message);
+  subPage('تعديل الملف الشخصي', `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>
+    <label>الاسم<input id="dname" maxlength="60" value="${esc(r.data.display_name)}"></label>
+    <label>النبذة<input id="dbio" maxlength="280" value="${esc(r.data.bio)}"></label>
+    <button class="go" onclick="saveProfile()">حفظ</button>`);
+}
+async function saveProfile() {
+  const r = await db.from('profiles').update({ display_name: $('dname').value.trim(), bio: $('dbio').value.trim() }).eq('id', me.id);
+  if (r.error) return say(r.error.message);
+  go('me');
+}
+async function shareMe() {
+  const data = { title: 'REVO', url: location.origin + location.pathname };
+  try {
+    if (navigator.share) await navigator.share(data);
+    else { await navigator.clipboard.writeText(data.url); say('انتسخ الرابط'); }
+  } catch { }
+}
+
+async function follow(id, followed) {
+  const r = followed
+    ? await db.from('follows').delete().match({ follower_id: me.id, following_id: id })
+    : await db.from('follows').insert({ following_id: id });
+  if (r.error) say(r.error.message);
+  feed();
+}
+
+async function avatar(input) {
+  const f = input.files[0];
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) return say('الصورة أكبر من 5 ميجا');
+  say('عم يرفع…');
+  const path = `${me.id}/avatar-${Date.now()}.${f.name.split('.').pop().toLowerCase()}`;
+  const up = await db.storage.from('media').upload(path, f);
+  if (up.error) return say(up.error.message);
+  const url = db.storage.from('media').getPublicUrl(path).data.publicUrl;
+  const r = await db.from('profiles').update({ avatar_url: url }).eq('id', me.id);
+  if (r.error) return say(r.error.message);
+  go('me');
+}
+
+function findPage() {
+  nav();
+  $('app').innerHTML = `<div class="box"><input id="q" placeholder="ابحث باسم المستخدم بالإنكليزي" dir="auto" oninput="search()"></div><div id="res"></div>`;
+  search();
+}
+async function search() {
+  const q = $('q').value.trim();
+  let query = db.from('profiles').select('id, username, avatar_url').neq('id', me.id).limit(20);
+  if (q) query = query.ilike('username', `%${q}%`);
+  const r = await query;
+  if (r.error) return say(r.error.message);
+  if (tab !== 'find' || $('q').value.trim() !== q) return;
+  $('res').innerHTML = r.data.map(u => `<button class="who" onclick="openUser('${esc(u.id)}')">${face(u.avatar_url)}<b dir="ltr">${esc(u.username)}</b></button>`).join('') || '<p class="box">ما في نتائج.</p>';
+}
+
+let mode = 'نشر', picked = [], sel = -1;
+const titles = { 'نشر': 'منشور جديد', 'قصة': 'قصة جديدة', 'ريلز': 'مقطع ريلز جديد' };
+function addPage(m) {
+  if (m) mode = m;
+  tab = 'add';
+  $('nav').style.display = 'none';
+  const ok = x => mode !== 'نشر' || !x.file.type.startsWith('video');
+  if (picked[sel] && !ok(picked[sel])) sel = -1;
+  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>${titles[mode]}</b><button onclick="nextStep()" style="color:#a96bff">التالي</button></div>
+    <p class="box">الأحدث</p>
+    <div class="gal"><label aria-label="اختيار من الموبايل">${I('<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.500"/>')}<input type="file" multiple hidden accept="${mode === 'نشر' ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime'}" onchange="pick(this)"></label>
+    ${picked.map((x, k) => ok(x) ? `<button class="${sel === k ? 'sel' : ''}" onclick="sel=${k};addPage()">${x.file.type.startsWith('video') ? `<video src="${x.url}#t=0.1" muted playsinline></video>` : `<img src="${x.url}" alt="">`}</button>` : '').join('')}</div>
+    <div class="modes">${Object.keys(titles).map(k => `<button class="${mode === k ? 'on' : ''}" onclick="addPage('${k}')">${k}</button>`).join('')}</div>`;
+}
+function pick(input) {
+  const fresh = [...input.files].slice(0, 30).map(file => ({ file, url: URL.createObjectURL(file) }));
+  if (!fresh.length) return;
+  picked = fresh.concat(picked);
+  sel = 0;
+  addPage();
+}
+function nextStep() {
+  const x = picked[sel];
+  if (!x) return say('اضغط الكاميرا واختار صورة أو فيديو');
+  const video = x.file.type.startsWith('video');
+  if (mode === 'ريلز' || mode === 'نشر' || mode === 'قصة') {
+    $('app').innerHTML = `<div class="top"><button onclick="addPage()" aria-label="رجوع">←</button><b>${titles[mode]}</b><span></span></div>
+      ${video ? `<video class="prev" src="${x.url}" autoplay muted loop playsinline></video>` : `<img class="prev" src="${x.url}" alt="">`}
+      <div class="box">${mode === 'ريلز' && !video ? '<label>نغمة للصورة<input id="tune" type="file" accept="audio/mpeg,audio/mp4,audio/ogg"></label>' : ''}
+      ${mode === 'قصة' ? '' : '<input id="caption" placeholder="اكتب وصف" maxlength="500">'}
+      <button class="go" id="send" onclick="publish()">نشر</button></div>`;
+  }
+}
+async function upload(file, tag) {
+  const path = `${me.id}/${Date.now()}-${tag}.${file.name.split('.').pop().toLowerCase()}`;
+  const r = await db.storage.from('media').upload(path, file);
+  if (r.error) throw r.error;
+  return db.storage.from('media').getPublicUrl(path).data.publicUrl;
+}
+let uploading = 0;
+function publish() {
+  const item = picked[sel], f = item.file, video = f.type.startsWith('video'), tune = $('tune')?.files[0];
+  const kind = mode, caption = $('caption')?.value.trim();
+  if (kind === 'ريلز' && !video && !tune) return say('أضف نغمة للصورة');
+  if (f.size > 20 * 1024 * 1024 || tune?.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
+  picked.splice(sel, 1);
+  sel = -1;
+  go('home');
+  send(item, kind, caption, tune, video);
+}
+function progress(d) {
+  uploading += d;
+  $('up').style.display = uploading ? 'block' : 'none';
+  $('up').textContent = 'عم يرفع… لا تسكّر التطبيق';
+}
+async function send(item, kind, caption, tune, video) {
+  progress(1);
+  try {
+    const url = await upload(item.file, 'media');
+    const audio = tune ? await upload(tune, 'tune') : null;
+    const r = kind === 'قصة'
+      ? await db.from('stories').insert({ media_url: url, is_video: video })
+      : await db.from('posts').insert({ kind: kind === 'ريلز' ? 'reel' : 'post', caption, media_url: url, audio_url: audio });
+    if (r.error) throw r.error;
+    say('انتشر');
+    if (tab === 'home') feed();
+  } catch (e) {
+    picked.unshift(item);
+    say('ما انرفع: ' + e.message);
+  }
+  progress(-1);
+}
+window.onbeforeunload = () => uploading ? true : undefined;
+
+function card(p) {
+  const liked = p.likes.some(l => l.user_id === me.id);
+  const media = p.kind === 'reel'
+    ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" ></audio>` : `<video src="${esc(p.media_url)}" playsinline loop preload="metadata"></video>`)
+    : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
+  return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
+    <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>
+    ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : ''}</div>
+    <p>${esc(p.caption)}</p></article>`;
+}
+
+async function like(btn, id) {
+  if (btn.disabled) return;
+  const liked = btn.classList.contains('liked');
+  btn.disabled = true;
+  const r = liked
+    ? await db.from('likes').delete().match({ post_id: id, user_id: me.id })
+    : await db.from('likes').insert({ post_id: id });
+  btn.disabled = false;
+  if (r.error) return say(r.error.message);
+  btn.classList.toggle('liked', !liked);
+  const n = btn.querySelector('span');
+  n.textContent = Number(n.textContent) + (liked ? -1 : 1);
+}
+async function removePost(id) {
+  const r = await db.from('posts').delete().eq('id', id);
+  r.error ? say(r.error.message) : feed();
+}
+async function logout() { await db.auth.signOut(); tab = 'home'; $('nav').style.display = 'none'; loginPage(); }
+
+let tapTimer = 0, tapEl = null;
+function popHeart(x, y) {
+  const h = document.createElement('div');
+  h.className = 'pop';
+  h.textContent = '❤️';
+  h.style.cssText = `left:${x}px;top:${y}px`;
+  document.body.appendChild(h);
+  setTimeout(() => h.remove(), 800);
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('.rl')) return;
+  const el = e.target.closest('article video, article img, .grid video, .grid img');
+  if (!el) return;
+  const art = el.closest('article');
+  if (!art) {
+    const media = el.tagName === 'VIDEO' ? el : el.nextElementSibling;
+    if (media?.play) media.paused ? media.play().catch(() => {}) : media.pause();
+    return;
+  }
+  if (tapTimer && tapEl === el) {
+    clearTimeout(tapTimer);
+    tapTimer = 0;
+    popHeart(e.clientX, e.clientY);
+    const btn = art.querySelector('.acts button[aria-label="إعجاب"]');
+    if (!btn.classList.contains('liked')) like(btn, Number(art.dataset.id));
+    return;
+  }
+  clearTimeout(tapTimer);
+  tapEl = el;
+  tapTimer = setTimeout(() => {
+    tapTimer = 0;
+    if (!el.isConnected) return;
+    if (art.dataset.reel === '1') { startId = art.dataset.id; return go('reels'); }
+    $('sv').style.display = 'block';
+    $('sv').innerHTML = `<img src="${esc(el.src)}" alt=""><div class="sh"><div><button class="x" onclick="shut()" aria-label="إغلاق">✕</button></div></div>`;
+    sync();
+  }, 300);
+});
+
+let homeWatch;
+function autoPlay() {
+  homeWatch?.disconnect();
+  homeWatch = new IntersectionObserver(list => list.forEach(x => {
+    const m = x.target.querySelector('video, audio');
+    if (!m) return;
+    if (x.intersectionRatio >= .6 && $('sv').style.display !== 'block') {
+      m.loop = true;
+      m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+    } else m.pause();
+  }), { threshold: [0, .6] });
+  document.querySelectorAll('article').forEach(a => homeWatch.observe(a));
+}
+
+// زر الرجوع بالموبايل
+function sync() {
+  if (me && !history.state) history.pushState(1, '');
+}
+document.addEventListener('click', () => setTimeout(sync, 0));
+window.onpopstate = () => {
+  if (history.state) return;
+  if ($('sv').style.display === 'block') { shut(); return sync(); }
+  if (tab !== 'home') { go('home'); return sync(); }
+  feed();
+  scrollTo(0, 0);
+  say('تحدّثت الصفحة، اضغط رجوع مرة تانية للخروج');
+};
+
+let groups = [], gi = 0, si = 0, st = 0, x0 = 0;
+
+async function loadStories() {
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const r = await db.from('stories').select('*, profiles!stories_user_id_fkey(username, avatar_url)').gt('created_at', since).order('created_at');
+  if (r.error) return say(r.error.message);
+  const bar = $('stories');
+  if (!bar) return;
+  const map = new Map();
+  r.data.forEach(x => { if (!map.has(x.user_id)) map.set(x.user_id, []); map.get(x.user_id).push(x); });
+  groups = [...map.values()].sort((a, b) => (b[0].user_id === me.id) - (a[0].user_id === me.id));
+  const mine = groups[0]?.[0].user_id === me.id;
+  bar.innerHTML = `<button class="story none" onclick="addPage('قصة')"><span class="av">${I(icon.plus)}</span>أضف قصة</button>` +
+    groups.map((g, i) => `<button class="story" onclick="show(${i},0)">${face(g[0].profiles?.avatar_url)}${mine && i === 0 ? 'قصتك' : esc(g[0].profiles?.username)}</button>`).join('');
+}
+
+async function addStory(input) {
+  const f = input.files[0];
+  input.value = '';
+  if (!f) return;
+  if (f.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
+  say('عم ننشر القصة، استنى…');
+  const path = `${me.id}/story-${Date.now()}.${f.name.split('.').pop().toLowerCase()}`;
+  const up = await db.storage.from('media').upload(path, f);
+  if (up.error) return say(up.error.message);
+  const r = await db.from('stories').insert({
+    media_url: db.storage.from('media').getPublicUrl(path).data.publicUrl,
+    is_video: f.type.startsWith('video')
+  });
+  if (r.error) return say(r.error.message);
+  say('انتشرت القصة');
+  loadStories();
+}
+
+function shut() { clearTimeout(st); $('sv').style.display = 'none'; $('sv').innerHTML = ''; }
+
+function show(g, i) {
+  clearTimeout(st);
+  if (g < 0) g = 0;
+  if (g >= groups.length) return shut();
+  gi = g; si = i;
+  const list = groups[g], x = list[i];
+  $('sv').style.display = 'block';
+  $('sv').innerHTML = `${x.is_video ? `<video src="${esc(x.media_url)}" autoplay playsinline></video>` : `<img src="${esc(x.media_url)}" alt="">`}
+    <div class="sh"><div class="seg">${list.map((_, k) => `<i class="${k < i ? 'done' : ''}">${k === i ? '<b></b>' : ''}</i>`).join('')}</div>
+    <div>${face(x.profiles?.avatar_url)}<b>${esc(x.profiles?.username)}</b><button class="x" onclick="shut()" aria-label="إغلاق">✕</button>
+    ${x.user_id === me.id ? `<button onclick="removeStory(${Number(x.id)})">حذف</button>` : ''}</div></div>`;
+  const media = $('sv').firstElementChild;
+  storyFooter(x);
+  document.querySelectorAll('article video, article audio').forEach(m => m.pause());
+  const bar = $('sv').querySelector('.seg b');
+  const run = sec => { bar.style.animationDuration = sec + 's'; };
+  const wait = () => { clearTimeout(st); run(10); st = setTimeout(next, 10000); };
+  if (x.is_video) {
+    media.onended = next;
+    media.onloadedmetadata = () => run(media.duration);
+    media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
+  } else if (media.complete) wait();
+  else media.onload = () => { if (media.isConnected) wait(); };
+}
+function next() { si + 1 < groups[gi].length ? show(gi, si + 1) : show(gi + 1, 0); }
+function prev() { si > 0 ? show(gi, si - 1) : show(gi - 1, 0); }
+async function storyFooter(x) {
+  const foot = document.createElement('div');
+  foot.className = 'sf';
+  $('sv').appendChild(foot);
+  const id = Number(x.id);
+  if (x.user_id === me.id) {
+    const r = await db.from('story_views').select('liked, profiles!story_views_viewer_id_fkey(username, avatar_url)').eq('story_id', id).neq('viewer_id', me.id);
+    if (r.error || !foot.isConnected) return;
+    foot.innerHTML = `<button>👁 ${r.data.length} مشاهدة · ❤️ ${r.data.filter(v => v.liked).length}</button>`;
+    foot.firstChild.onclick = () => {
+      clearTimeout(st);
+      $('sv').querySelector('.seg b').style.animationPlayState = 'paused';
+      $('sv').querySelector('video')?.pause();
+      foot.className = 'views';
+      foot.onpointerup = e => e.stopPropagation();
+      foot.innerHTML = '<b>المشاهدين</b>' + (r.data.map(v => `<div>${face(v.profiles?.avatar_url)}<span>${esc(v.profiles?.username)}</span>${v.liked ? '❤️' : ''}</div>`).join('') || '<p>لسا ما حدا شاف القصة.</p>') + '<button onclick="show(gi, si)">إغلاق</button>';
+    };
+    return;
+  }
+  foot.className = 'sf reply';
+  foot.onpointerup = e => e.stopPropagation();
+  foot.innerHTML = `<button aria-label="مشاركة">${I(icon.send)}</button><button aria-label="إعجاب">${I(icon.heart)}</button><input placeholder="إرسال رسالة" maxlength="500" enterkeyhint="send">`;
+  const [share, heart, box] = foot.children;
+  const hold = () => {
+    clearTimeout(st);
+    const bar = $('sv').querySelector('.seg b');
+    if (bar) bar.style.animationPlayState = 'paused';
+    $('sv').querySelector('video')?.pause();
+  };
+  share.onclick = async () => {
+    hold();
+    try {
+      if (navigator.share) await navigator.share({ title: 'REVO', url: x.media_url });
+      else { await navigator.clipboard.writeText(x.media_url); say('انتسخ الرابط'); }
+    } catch { }
+  };
+  box.onfocus = hold;
+  box.onkeydown = async e => {
+    const text = box.value.trim();
+    if (e.key !== 'Enter' || !text) return;
+    box.value = '';
+    if (await sendMessage(x.user_id, 'رد على قصتك: ' + text)) say('انبعتت الرسالة');
+  };
+  await db.from('story_views').upsert({ story_id: id, viewer_id: me.id }, { onConflict: 'story_id,viewer_id', ignoreDuplicates: true });
+  const r = await db.from('story_views').select('liked').match({ story_id: id, viewer_id: me.id }).maybeSingle();
+  heart.classList.toggle('liked', !!r.data?.liked);
+  heart.onclick = async () => {
+    const want = !heart.classList.contains('liked');
+    const u = await db.from('story_views').update({ liked: want }).match({ story_id: id, viewer_id: me.id });
+    if (u.error) return say(u.error.message);
+    heart.classList.toggle('liked', want);
+  };
+}
+
+let chatWith = null, chatTimer;
+async function sendMessage(to, body) {
+  const r = await db.from('messages').insert({ receiver_id: to, body: body.slice(0, 1000) });
+  if (r.error) say(r.error.message);
+  return !r.error;
+}
+async function inboxPage() {
+  nav();
+  const r = await db.from('messages')
+    .select('*, a:profiles!messages_sender_id_fkey(id, username, avatar_url), b:profiles!messages_receiver_id_fkey(id, username, avatar_url)')
+    .order('created_at', { ascending: false }).limit(200);
+  if (r.error) return say(r.error.message);
+  if (tab !== 'msg') return;
+  const seen = new Map();
+  r.data.forEach(m => {
+    const other = m.sender_id === me.id ? m.b : m.a;
+    if (!seen.has(other.id)) seen.set(other.id, { other, body: m.body });
+  });
+  $('app').innerHTML = `<div class="top"><span></span><b>الرسائل</b><span></span></div>` +
+    ([...seen.values()].map(c => `<button class="who" onclick="openChat('${esc(c.other.id)}')">${face(c.other.avatar_url)}<span><b>${esc(c.other.username)}</b><br>${esc(c.body.slice(0, 40))}</span></button>`).join('')
+    || '<p class="box">ما في رسائل لسا. افتح ملف أي شخص واضغط "مراسلة".</p>');
+}
+async function openChat(id) {
+  if ($('sv').style.display === 'block') shut();
+  tab = 'chat';
+  chatWith = id;
+  $('nav').style.display = 'none';
+  const u = await db.from('profiles').select('username').eq('id', id).single();
+  if (tab !== 'chat' || chatWith !== id) return;
+  $('app').innerHTML = `<div class="top"><button onclick="go('msg')" aria-label="رجوع">←</button><b dir="ltr">${esc(u.data?.username)}</b><span></span></div>
+    <div class="chat" id="chat"></div>
+    <div class="send"><input id="text" placeholder="اكتب رسالة" maxlength="1000" onkeydown="if(event.key==='Enter')reply()"><button class="go" onclick="reply()">إرسال</button></div>`;
+  clearInterval(chatTimer);
+  loadChat();
+  chatTimer = setInterval(loadChat, 5000);
+}
+async function loadChat() {
+  if (tab !== 'chat') return clearInterval(chatTimer);
+  const id = chatWith;
+  const r = await db.from('messages').select('*')
+    .or(`and(sender_id.eq.${me.id},receiver_id.eq.${id}),and(sender_id.eq.${id},receiver_id.eq.${me.id})`)
+    .order('created_at', { ascending: false }).limit(100);
+  const box = $('chat');
+  if (r.error || !box || chatWith !== id || box.dataset.n === String(r.data[0]?.id)) return;
+  box.dataset.n = r.data[0]?.id;
+  box.innerHTML = r.data.reverse().map(m => `<p class="${m.sender_id === me.id ? 'mine' : ''}">${esc(m.body)}</p>`).join('');
+  scrollTo(0, document.body.scrollHeight);
+}
+async function reply() {
+  const text = $('text').value.trim();
+  if (!text) return;
+  $('text').value = '';
+  if (await sendMessage(chatWith, text)) loadChat();
+  else $('text').value = text;
+}
+async function removeStory(id) {
+  const r = await db.from('stories').delete().eq('id', id);
+  if (r.error) return say(r.error.message);
+  shut();
+  loadStories();
+}
+let y0 = 0;
+$('sv').onpointerdown = e => { x0 = e.clientX; y0 = e.clientY; };
+$('sv').onpointerup = e => {
+  if (e.target.closest('button, input')) return;
+  const d = e.clientX - x0;
+  if (e.clientY - y0 > 80) { shut(); return sync(); }
+  if (!$('sv').querySelector('.seg')) return;
+  if (Math.abs(d) > 50) return show(gi + (d > 0 ? 1 : -1), 0);
+  const box = $('sv').getBoundingClientRect();
+  e.clientX > box.right - box.width / 4 ? prev() : next();
+};
+
+start();
+</script>
+</body>
+</html>
