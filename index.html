@@ -102,6 +102,12 @@ article img,article video{height:58vh;object-fit:cover;background:#000}
 .fl input,.fl select{background:none;border:0;padding:4px 0;font-size:17px}
 .cam{display:grid;justify-items:center;gap:10px;color:#8ea2ff;cursor:pointer;padding:6px}.cam .av{width:90px;height:90px}
 .ln{background:none;border:0;border-top:1px solid #222;border-radius:0;color:#8ea2ff;text-align:start;padding:14px 0}
+.post2{padding-bottom:90px}.post2 .prev{max-height:35vh;margin:10px 0}
+.row{display:block;padding:14px 16px;border-top:1px solid #1d1a26}.row summary{display:flex;gap:12px;align-items:center;cursor:pointer;list-style:none}
+.row summary::after{content:'‹';margin-inline-start:auto;color:#999}.row>input,.row>select{margin-top:10px}
+.row.sw{display:flex;gap:12px;align-items:center}.row.sw input{width:24px;height:24px;margin-inline-start:auto;flex:none}
+.share{position:fixed;bottom:0;inset-inline:0;max-width:470px;margin:auto;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));background:#000}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -250,7 +256,7 @@ async function reelsPage(list) {
       ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
       <div class="info"><div><span onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}</span><b onclick="openUser('${esc(p.user_id)}')">${esc(p.profiles?.username)}</b>
       ${p.user_id === me.id ? '' : `<button data-follow="${esc(p.user_id)}">${followed.has(p.user_id) ? 'متابَع' : 'متابعة'}</button>`}</div>
-      <p>${esc(p.caption)}</p></div></section>`;
+      <p>${esc(p.caption)}</p><small>${esc([p.location, p.ai_label ? 'منشأ بـ AI' : ''].filter(Boolean).join(' · '))}</small></div></section>`;
   }).join('')}</div>` : '<h1>REVO</h1><p class="box">ما في ريلز لسا. اضغط + من الرئيسية وانشر فيديو.</p>';
   watcher = new IntersectionObserver(entries => entries.forEach(e => {
     const m = e.target.querySelector('video,audio');
@@ -322,6 +328,7 @@ async function feed() {
   if (at === 'msg') return inboxPage();
   let q = db.from('posts').select('*, profiles!posts_user_id_fkey(username, avatar_url), likes(user_id), comments(count), reposts(user_id), saves(user_id)')
     .order('created_at', { ascending: false }).limit(30);
+  if (at === 'home' || at === 'reels') q = q.eq('profile_only', false);
   if (at === 'reels') q = q.eq('kind', 'reel');
   if (at === 'me') q = q.eq('user_id', me.id);
   if (at === 'user') q = q.eq('user_id', viewId);
@@ -607,18 +614,38 @@ function pick(input) {
   sel = 0;
   addPage();
 }
+let tags = new Set();
 function nextStep() {
   const x = picked[sel];
   if (!x) return say('اضغط الكاميرا واختار صورة أو فيديو');
   const video = x.file.type.startsWith('video');
   backFn = () => addPage();
-  if (mode === 'ريلز' || mode === 'نشر' || mode === 'قصة') {
-    $('app').innerHTML = `<div class="top"><button onclick="addPage()" aria-label="رجوع">←</button><b>${titles[mode]}</b><span></span></div>
-      ${video ? `<video class="prev" src="${x.url}" autoplay muted loop playsinline></video>` : `<img class="prev" src="${x.url}" alt="">`}
-      <div class="box">${mode === 'ريلز' && !video ? '<label>نغمة للصورة<input id="tune" type="file" accept="audio/mpeg,audio/mp4,audio/ogg"></label>' : ''}
-      ${mode === 'قصة' ? '' : '<input id="caption" placeholder="اكتب وصف" maxlength="500">'}
-      <button class="go" id="send" onclick="publish()">نشر</button></div>`;
+  tags = new Set();
+  const preview = video ? `<video class="prev" src="${x.url}" autoplay muted loop playsinline></video>` : `<img class="prev" src="${x.url}" alt="">`;
+  const head = `<div class="top" style="justify-content:flex-end;gap:16px"><b>${titles[mode]}</b><button onclick="goBack()" aria-label="رجوع">→</button></div>`;
+  if (mode === 'قصة') {
+    $('app').innerHTML = head + preview + '<div class="share"><button class="go" id="send" onclick="publish()">مشاركة</button></div>';
+    return;
   }
+  const row = (icon2, label, body) => `<details class="row"><summary>${I(icon2)}<span>${label}</span></summary>${body}</details>`;
+  const sw = (icon2, label, id) => `<label class="row sw">${I(icon2)}<span>${label}</span><input type="checkbox" id="${id}"></label>`;
+  $('app').innerHTML = `<div class="post2">${head}${preview}
+    <div class="box"><input id="caption" placeholder="إضافة شرح توضيحي…" maxlength="500"></div>
+    ${video ? '' : row('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', 'إضافة موسيقى (بتصير ريلز)', '<input id="tune" type="file" accept="audio/mpeg,audio/mp4,audio/ogg">')}
+    ${row(icon.user, 'إشارة إلى الأشخاص', '<input id="tq" placeholder="اكتب اسم المستخدم" oninput="findTags()"><div id="tl"></div>')}
+    ${row('<path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><circle cx="12" cy="9" r="2.500"/>', 'إضافة موقع', '<input id="loc" maxlength="80" placeholder="اسم المكان">')}
+    ${sw('<path d="M5 5h10M5 5v14h14V9M18 2v6M15 5h6"/>', 'إضافة علامة AI', 'ailab')}
+    ${sw('<path d="M4 4h16v16H4zM4 10h16M10 4v16"/>', 'نشر على الملف الشخصي فقط', 'ponly')}
+    ${row('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 'الجمهور', '<select id="aud"><option value="all">الكل</option><option value="followers">المتابعين فقط</option></select>')}
+    ${row('<path d="M5 12h.100M12 12h.100M19 12h.100"/>', 'خيارات إضافية', '<label class="row sw"><span>إيقاف التعليقات</span><input type="checkbox" id="nocm"></label>')}
+    <div class="share"><button class="go" id="send" onclick="publish()">مشاركة</button></div></div>`;
+}
+async function findTags() {
+  const q = $('tq').value.trim();
+  if (!q) return $('tl').innerHTML = '';
+  const r = await db.from('profiles').select('username').ilike('username', `%${q}%`).limit(5);
+  if (!$('tl') || $('tq').value.trim() !== q) return;
+  $('tl').innerHTML = (r.data || []).map(u => `<button onclick="const n=this.dataset.n;tags.has(n)?tags.delete(n):tags.add(n);this.classList.toggle('go')" data-n="${esc(u.username)}" class="${tags.has(u.username) ? 'go' : ''}">@${esc(u.username)}</button>`).join('');
 }
 async function upload(file, tag) {
   const path = `${me.id}/${Date.now()}-${tag}.${file.name.split('.').pop().toLowerCase()}`;
@@ -629,27 +656,32 @@ async function upload(file, tag) {
 let uploading = 0;
 function publish() {
   const item = picked[sel], f = item.file, video = f.type.startsWith('video'), tune = $('tune')?.files[0];
-  const kind = mode, caption = $('caption')?.value.trim();
+  const kind = mode;
+  const caption = [$('caption')?.value.trim(), [...tags].map(n => '@' + n).join(' ')].filter(Boolean).join(' ').slice(0, 1000);
+  const more = kind === 'قصة' ? {} : {
+    location: $('loc').value.trim(), ai_label: $('ailab').checked, profile_only: $('ponly').checked,
+    audience: $('aud').value, no_comments: $('nocm').checked
+  };
   if (kind === 'ريلز' && !video && !tune) return say('أضف نغمة للصورة');
   if (f.size > 20 * 1024 * 1024 || tune?.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
   picked.splice(sel, 1);
   sel = -1;
   go('home');
-  send(item, kind, caption, tune, video);
+  send(item, kind, caption, tune, video, more);
 }
 function progress(d) {
   uploading += d;
   $('up').style.display = uploading ? 'block' : 'none';
   $('up').textContent = 'عم يرفع… لا تسكّر التطبيق';
 }
-async function send(item, kind, caption, tune, video) {
+async function send(item, kind, caption, tune, video, more) {
   progress(1);
   try {
     const url = await upload(item.file, 'media');
     const audio = tune ? await upload(tune, 'tune') : null;
     const r = kind === 'قصة'
       ? await db.from('stories').insert({ media_url: url, is_video: video })
-      : await db.from('posts').insert({ kind: kind === 'ريلز' ? 'reel' : 'post', caption, media_url: url, audio_url: audio });
+      : await db.from('posts').insert({ kind: kind === 'ريلز' || audio ? 'reel' : 'post', caption, media_url: url, audio_url: audio, ...more });
     if (r.error) throw r.error;
     say('انتشر');
     if (tab === 'home') feed();
@@ -666,7 +698,7 @@ function card(p) {
   const media = p.kind === 'reel'
     ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" ></audio>` : `<video src="${esc(p.media_url)}" playsinline loop preload="metadata"></video>`)
     : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
-  return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<b>${esc(p.profiles?.username)}</b></header>${media}
+  return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<span><b>${esc(p.profiles?.username)}</b><br><small style="color:#999">${esc([p.location, p.ai_label ? 'منشأ بـ AI' : ''].filter(Boolean).join(' · '))}</small></span></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>${extra(p)}
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
     <p>${esc(p.caption)}</p></article>`;
@@ -675,7 +707,7 @@ function card(p) {
 function extra(p) {
   const id = Number(p.id);
   const mine = list => list?.some(x => x.user_id === me.id) ? 'on' : '';
-  return `<button data-comment="${id}" aria-label="تعليق">${I('<path d="M21 12a9 9 0 0 1-13 8l-5 1 1.5-4.500A9 9 0 1 1 21 12z"/>')} <span>${p.comments?.[0]?.count ?? 0}</span></button>
+  return `<button ${p.no_comments ? 'hidden' : ''} data-comment="${id}" aria-label="تعليق">${I('<path d="M21 12a9 9 0 0 1-13 8l-5 1 1.5-4.500A9 9 0 1 1 21 12z"/>')} <span>${p.comments?.[0]?.count ?? 0}</span></button>
     <button data-repost="${id}" class="${mine(p.reposts)}" aria-label="إعادة نشر">${I('<path d="M17 3l4 4-4 4M21 7H8a4 4 0 0 0-4 4M7 21l-4-4 4-4M3 17h13a4 4 0 0 0 4-4"/>')} <span>${p.reposts?.length ?? 0}</span></button>
     <button data-share="${esc(p.media_url)}" aria-label="مشاركة">${I(icon.send)}</button>
     <button data-save="${id}" class="${mine(p.saves)}" aria-label="حفظ">${I('<path d="M6 3h12v18l-6-5-6 5z"/>')}</button>`;
