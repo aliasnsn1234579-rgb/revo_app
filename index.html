@@ -131,7 +131,11 @@ async function start() {
   if (!me) return loginPage();
   const p = await db.from('profiles').select('username').eq('id', me.id).maybeSingle();
   if (p.error) return say(p.error.message);
-  p.data ? feed() : namePage();
+  if (!p.data) return namePage();
+  const u = new URLSearchParams(location.search).get('u');
+  if (!/^[0-9a-f-]{36}$/i.test(u || '')) return feed();
+  history.replaceState(null, '', location.pathname);
+  openUser(u);
 }
 
 function loginPage() {
@@ -172,7 +176,15 @@ const icon = {
 };
 let tab = 'home', viewId = null;
 const face = url => `<span class="av">${String(url || '').startsWith('https://') ? `<img src="${esc(url)}" alt="">` : I(icon.user)}</span>`;
-function openUser(id) { if (id === me.id) return go('me'); viewId = id; go('user'); }
+let userFrom = 'home';
+function openUser(id) {
+  if (id === me.id) return go('me');
+  if (['home', 'reels', 'find', 'msg'].includes(tab)) userFrom = tab;
+  viewId = id;
+  go('user');
+  const from = userFrom;
+  backFn = () => go(from);
+}
 const soon = () => say('قريباً بالمرحلة الجاية');
 
 function nav() {
@@ -180,7 +192,7 @@ function nav() {
   $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
     .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${`go('${t}')`}">${I(icon[i])}</button>`).join('');
 }
-function go(t) { closeComments(); if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
+function go(t) { closeComments(); backFn = null; if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
 
 let watcher, startId = null;
 async function reelsPage(list) {
@@ -315,7 +327,7 @@ async function profilePage(id, posts, none) {
   $('app').innerHTML = `<div class="top">${mine
       ? `<span><button aria-label="القائمة" onclick="menuPage()">${I('<path d="M4 6h16M4 12h16M4 18h16"/>')}</button><span class="rmark">R</span></span>`
       : `<button onclick="userMenu('${esc(id)}')" aria-label="خيارات" style="font-size:26px">⋮</button>`}
-      <b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : `<button onclick="go('find')" aria-label="رجوع">→</button>`}</div>
+      <b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : `<button onclick="goBack()" aria-label="رجوع">→</button>`}</div>
     <div class="ph">${face(u.data.avatar_url)}<div><b>${esc(u.data.display_name || u.data.username)}</b>
       <div class="stats"><span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div></div></div>
     <p class="bio">${esc(u.data.bio)}</p>
@@ -337,14 +349,18 @@ async function profilePage(id, posts, none) {
 
 function subPage(title, body) {
   tab = 'edit';
+  backFn = () => go('me');
   $('nav').style.display = 'none';
-  $('app').innerHTML = `<div class="top"><button onclick="go('me')" aria-label="رجوع">←</button><b>${title}</b><span></span></div><div class="box">${body}</div>`;
+  $('app').innerHTML = `<div class="top"><button onclick="goBack()" aria-label="رجوع">←</button><b>${title}</b><span></span></div><div class="box">${body}</div>`;
 }
 function menuPage() {
   subPage('القائمة', '<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="blockedPage()">الحسابات المحظورة</button><button onclick="logout()">تسجيل الخروج</button><button onclick="deletePage()" style="color:#ff6b7f">حذف الحساب</button>');
 }
-function userMenu(id) {
+async function userMenu(id) {
   cmPost = 0;
+  const h = await db.from('hidden').select('kind').match({ owner_id: me.id, target_id: id, kind: 'restrict' });
+  const limited = h.data?.length > 0;
+  if (tab !== 'user' || viewId !== id) return;
   const item = (d, label, action, style = '') => `<button style="${style}" onclick="closeComments();${action}">${I(d)}<span>${label}</span></button>`;
   $('cm').className = 'menu';
   $('cm').style.display = 'flex';
@@ -352,16 +368,18 @@ function userMenu(id) {
   $('cm').innerHTML =
     item(icon.user, 'حول هذا الحساب', `aboutPage('${esc(id)}')`) +
     item('<circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><path d="M5 5l14 14"/>', 'إخفاء قصتك', `setHidden('${esc(id)}','story')`) +
-    item('<circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 11l6-4M9 13l6 4"/>', 'مشاركة هذا الملف الشخصي', `shareUser()`) +
-    item('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"/>', 'رمز QR', 'qrPage()') +
-    item('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5 5l14 14"/>', 'تقييد', `setHidden('${esc(id)}','restrict')`) +
+    item('<circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 11l6-4M9 13l6 4"/>', 'مشاركة هذا الملف الشخصي', `share(userLink('${esc(id)}'))`) +
+    item('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"/>', 'رمز QR', `qrPage('${esc(id)}')`) +
+    item('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5 5l14 14"/>', limited ? 'إلغاء التقييد' : 'تقييد', `restrict('${esc(id)}', ${limited})`) +
     item('<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>', 'حظر', `blockUser('${esc(id)}')`) +
     item('<path d="M4 4h16v13h-6l-2 3-2-3H4zM12 8v4M12 14.500v.100"/>', 'إبلاغ', `reportPage('${esc(id)}', null)`, 'color:#ff6b7f');
 }
 function userPage(title, body) {
+  const id = viewId;
   tab = 'edit';
+  backFn = () => openUser(id);
   $('nav').style.display = 'none';
-  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>${title}</b><button onclick="openUser(viewId)" aria-label="رجوع">→</button></div>${body}`;
+  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>${title}</b><button onclick="goBack()" aria-label="رجوع">→</button></div>${body}`;
 }
 async function aboutPage(id) {
   const r = await db.from('profiles').select('username, joined_at, name_changes').eq('id', id).single();
@@ -374,10 +392,16 @@ async function setHidden(id, kind) {
   const r = await db.from('hidden').upsert({ owner_id: me.id, target_id: id, kind }, { ignoreDuplicates: true });
   say(r.error ? r.error.message : kind === 'story' ? 'ما عاد يشوف قصصك' : 'تقيّد الحساب، رسائلو ما رح تطلعلك');
 }
-function shareUser() { share(location.origin + location.pathname); }
-function qrPage() {
-  userPage('رمز QR', '<div class="box"><div id="qr" style="background:#fff;padding:16px;margin:auto"></div><p style="text-align:center">امسح الرمز لفتح REVO</p></div>');
-  const draw = () => new QRCode($('qr'), { text: location.origin + location.pathname, width: 220, height: 220 });
+const userLink = id => `${location.origin}${location.pathname}?u=${id}`;
+async function restrict(id, on) {
+  const r = on
+    ? await db.from('hidden').delete().match({ owner_id: me.id, target_id: id, kind: 'restrict' })
+    : await db.from('hidden').upsert({ owner_id: me.id, target_id: id, kind: 'restrict' }, { ignoreDuplicates: true });
+  say(r.error ? r.error.message : on ? 'انلغى التقييد' : 'تقيّد الحساب: ما بيقدر يراسلك ولا يشوف قصصك');
+}
+function qrPage(id) {
+  userPage('رمز QR', '<div class="box"><div id="qr" style="background:#fff;padding:16px;margin:auto"></div><p style="text-align:center">امسح الرمز لفتح هالحساب</p></div>');
+  const draw = () => new QRCode($('qr'), { text: userLink(id), width: 220, height: 220 });
   if (window.QRCode) return draw();
   const js = document.createElement('script');
   js.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
@@ -403,9 +427,11 @@ async function unblock(id) {
 }
 function reportPage(userId, postId) {
   const why = ['محتوى غير مهم أو احتيالي', 'لا يعجبني فحسب', 'مضايقة أو تواصل غير مرغوب فيه', 'الانتحار أو إيذاء الذات أو اضطرابات الأكل', 'عنف أو كراهية أو استغلال', 'بيع أو ترويج عناصر محظورة', 'عُري أو نشاط جنسي', 'خداع أو احتيال', 'معلومات زائفة', 'ملف شخصي تم إنشاؤه بواسطة الذكاء الاصطناعي'];
+  const from = tab;
   tab = 'edit';
+  backFn = from === 'user' ? () => openUser(userId) : () => go(from === 'reels' ? 'reels' : 'home');
   $('nav').style.display = 'none';
-  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>إبلاغ</b><button onclick="openUser('${esc(userId)}')" aria-label="رجوع">→</button></div>
+  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>إبلاغ</b><button onclick="goBack()" aria-label="رجوع">→</button></div>
     <h3 style="text-align:center;padding:16px">ما الشيء الذي تريد الإبلاغ عنه؟</h3>
     ${why.map(w => `<button class="rs" onclick="sendReport('${esc(userId)}', ${postId ? Number(postId) : null}, this.firstChild.textContent)"><span>${w}</span><span>‹</span></button>`).join('')}`;
 }
@@ -443,7 +469,7 @@ async function saveProfile() {
   go('me');
 }
 async function shareMe() {
-  const data = { title: 'REVO', url: location.origin + location.pathname };
+  const data = { title: 'REVO', url: userLink(me.id) };
   try {
     if (navigator.share) await navigator.share(data);
     else { await navigator.clipboard.writeText(data.url); say('انتسخ الرابط'); }
@@ -492,6 +518,7 @@ const titles = { 'نشر': 'منشور جديد', 'قصة': 'قصة جديدة',
 function addPage(m) {
   if (m) mode = m;
   tab = 'add';
+  backFn = null;
   $('nav').style.display = 'none';
   const ok = x => mode !== 'نشر' || !x.file.type.startsWith('video');
   if (picked[sel] && !ok(picked[sel])) sel = -1;
@@ -512,6 +539,7 @@ function nextStep() {
   const x = picked[sel];
   if (!x) return say('اضغط الكاميرا واختار صورة أو فيديو');
   const video = x.file.type.startsWith('video');
+  backFn = () => addPage();
   if (mode === 'ريلز' || mode === 'نشر' || mode === 'قصة') {
     $('app').innerHTML = `<div class="top"><button onclick="addPage()" aria-label="رجوع">←</button><b>${titles[mode]}</b><span></span></div>
       ${video ? `<video class="prev" src="${x.url}" autoplay muted loop playsinline></video>` : `<img class="prev" src="${x.url}" alt="">`}
@@ -713,17 +741,25 @@ function autoPlay() {
 
 // زر الرجوع بالموبايل
 function sync() {
-  if (me && !history.state) history.pushState(1, '');
+  if (me && (history.state || 0) < 30) history.pushState((history.state || 0) + 1, '');
 }
 document.addEventListener('click', () => setTimeout(sync, 0));
+let backFn = null, lastBack = 0;
+function goBack() {
+  const step = backFn;
+  backFn = null;
+  step ? step() : go('home');
+}
 window.onpopstate = () => {
-  if (history.state) return;
-  if ($('cm').style.display === 'flex') { closeComments(); return sync(); }
-  if ($('sv').style.display === 'block') { shut(); return sync(); }
-  if (tab !== 'home') { go('home'); return sync(); }
+  if ($('cm').style.display === 'flex') return closeComments();
+  if ($('sv').style.display === 'block') return shut();
+  if (tab !== 'home') return goBack();
+  if (Date.now() - lastBack < 2000) return history.go(-((history.state || 0) + 1));
+  lastBack = Date.now();
+  if (!history.state) history.pushState(1, '');
   feed();
-  scrollTo(0, 0);
-  say('تحدّثت الصفحة، اضغط رجوع مرة تانية للخروج');
+  scrollTo({ top: 0, behavior: 'smooth' });
+  say('تحدّثت الصفحة، اضغط رجوع مرتين للخروج');
 };
 
 let groups = [], gi = 0, si = 0, st = 0, x0 = 0;
@@ -845,7 +881,7 @@ async function storyFooter(x) {
 let chatWith = null, chatTimer;
 async function sendMessage(to, body) {
   const r = await db.from('messages').insert({ receiver_id: to, body: body.slice(0, 1000) });
-  if (r.error) say(r.error.message);
+  if (r.error) say('ما انبعتت الرسالة');
   return !r.error;
 }
 async function inboxPage() {
@@ -869,12 +905,14 @@ async function inboxPage() {
 }
 async function openChat(id) {
   if ($('sv').style.display === 'block') shut();
+  const from = tab;
   tab = 'chat';
+  backFn = from === 'user' ? () => openUser(id) : () => go('msg');
   chatWith = id;
   $('nav').style.display = 'none';
   const u = await db.from('profiles').select('username').eq('id', id).single();
   if (tab !== 'chat' || chatWith !== id) return;
-  $('app').innerHTML = `<div class="top"><button onclick="go('msg')" aria-label="رجوع">←</button><b dir="ltr">${esc(u.data?.username)}</b><span></span></div>
+  $('app').innerHTML = `<div class="top"><button onclick="goBack()" aria-label="رجوع">←</button><b dir="ltr">${esc(u.data?.username)}</b><span></span></div>
     <div class="chat" id="chat"></div>
     <div class="send"><input id="text" placeholder="اكتب رسالة" maxlength="1000" onkeydown="if(event.key==='Enter')reply()"><button class="go" onclick="reply()">إرسال</button></div>`;
   clearInterval(chatTimer);
