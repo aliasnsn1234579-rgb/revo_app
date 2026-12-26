@@ -94,6 +94,9 @@ article img,article video{height:58vh;object-fit:cover;background:#000}
 #cm>div:nth-child(2){flex:1;overflow:auto;display:grid;gap:12px;align-content:start}
 #cm .c{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}#cm .c span:nth-child(2){flex:1;min-width:0}
 #cm button{width:auto;flex:none}#cm .r{display:flex;gap:6px;justify-content:space-between;align-items:center}
+#cm.menu{top:calc(60px + env(safe-area-inset-top,0px));bottom:auto;left:10px;right:auto;margin:0;width:260px;height:auto;border-radius:20px;background:#1c1b24}
+#cm.menu button{width:100%;display:flex;gap:14px;align-items:center;background:none;border:0;text-align:start}
+.rs{display:flex;justify-content:space-between;align-items:center;background:none;border:0;border-radius:0;padding:16px;text-align:start}
 </style>
 </head>
 <body>
@@ -311,21 +314,21 @@ async function profilePage(id, posts, none) {
   }
   $('app').innerHTML = `<div class="top">${mine
       ? `<span><button aria-label="القائمة" onclick="menuPage()">${I('<path d="M4 6h16M4 12h16M4 18h16"/>')}</button><span class="rmark">R</span></span>`
-      : `<button onclick="go('find')" aria-label="رجوع">←</button>`}
-      <b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : '<span></span>'}</div>
+      : `<button onclick="userMenu('${esc(id)}')" aria-label="خيارات" style="font-size:26px">⋮</button>`}
+      <b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : `<button onclick="go('find')" aria-label="رجوع">→</button>`}</div>
     <div class="ph">${face(u.data.avatar_url)}<div><b>${esc(u.data.display_name || u.data.username)}</b>
       <div class="stats"><span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div></div></div>
     <p class="bio">${esc(u.data.bio)}</p>
     <div class="btns">${mine
       ? `<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="shareMe()">مشاركة الملف الشخصي</button><button class="sq" aria-label="إضافة أشخاص" onclick="go('find')">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c1-8 13-8 14 0M19 7v6M16 10h6"/>')}</button>`
-      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button><button onclick="openChat('${esc(id)}')">مراسلة</button><button onclick="blockUser('${esc(id)}')">حظر</button><button onclick="reportPage('${esc(id)}', null)">إبلاغ</button>`}</div>
+      : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button><button onclick="openChat('${esc(id)}')">مراسلة</button>`}</div>
     ${people.length ? `<div class="sh2"><b>استكشاف الأشخاص</b><button onclick="go('find')">عرض الكل</button></div>
     <div class="sug">${people.map(p => `<div><button class="x" aria-label="إخفاء" onclick="this.parentElement.remove()">✕</button>
       <span onclick="openUser('${esc(p.id)}')">${face(p.avatar_url)}</span><b dir="ltr">${esc(p.username)}</b>
       <button class="go" onclick="this.disabled=true;follow('${esc(p.id)}',false)">متابعة</button></div>`).join('')}</div>` : ''}
     <div class="tabs"><button class="${ptab === 'all' ? 'on' : ''}" aria-label="المنشورات" onclick="ptab='all';feed()">${I('<path d="M4 4h16v16H4zM4 9.500h16M4 15h16M9.500 4v16M15 4v16"/>')}</button>
       <button class="${ptab === 'reel' ? 'on' : ''}" aria-label="ريلز" onclick="ptab='reel';feed()">${I(icon.reel)}</button>
-      <button class="${ptab === 'reposts' ? 'on' : ''}" aria-label="إعادة النشر" onclick="ptab='reposts';feed()">↻</button>
+      <button class="${ptab === 'reposts' ? 'on' : ''}" aria-label="إعادة النشر" onclick="ptab='reposts';feed()">${I('<path d="M17 3l4 4-4 4M21 7H8a4 4 0 0 0-4 4M7 21l-4-4 4-4M3 17h13a4 4 0 0 0 4-4"/>')}</button>
       ${mine ? `<button class="${ptab === 'saves' ? 'on' : ''}" aria-label="المحفوظات" onclick="ptab='saves';feed()">${I('<path d="M6 3h12v18l-6-5-6 5z"/>')}</button>` : ''}</div>
     <div class="grid">${show.map(p => p.kind === 'reel' && !p.audio_url
       ? `<video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata"></video>`
@@ -339,6 +342,47 @@ function subPage(title, body) {
 }
 function menuPage() {
   subPage('القائمة', '<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="blockedPage()">الحسابات المحظورة</button><button onclick="logout()">تسجيل الخروج</button><button onclick="deletePage()" style="color:#ff6b7f">حذف الحساب</button>');
+}
+function userMenu(id) {
+  cmPost = 0;
+  const item = (d, label, action, style = '') => `<button style="${style}" onclick="closeComments();${action}">${I(d)}<span>${label}</span></button>`;
+  $('cm').className = 'menu';
+  $('cm').style.display = 'flex';
+  $('cm').style.height = '';
+  $('cm').innerHTML =
+    item(icon.user, 'حول هذا الحساب', `aboutPage('${esc(id)}')`) +
+    item('<circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><path d="M5 5l14 14"/>', 'إخفاء قصتك', `setHidden('${esc(id)}','story')`) +
+    item('<circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 11l6-4M9 13l6 4"/>', 'مشاركة هذا الملف الشخصي', `shareUser()`) +
+    item('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"/>', 'رمز QR', 'qrPage()') +
+    item('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5 5l14 14"/>', 'تقييد', `setHidden('${esc(id)}','restrict')`) +
+    item('<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>', 'حظر', `blockUser('${esc(id)}')`) +
+    item('<path d="M4 4h16v13h-6l-2 3-2-3H4zM12 8v4M12 14.500v.100"/>', 'إبلاغ', `reportPage('${esc(id)}', null)`, 'color:#ff6b7f');
+}
+function userPage(title, body) {
+  tab = 'edit';
+  $('nav').style.display = 'none';
+  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>${title}</b><button onclick="openUser(viewId)" aria-label="رجوع">→</button></div>${body}`;
+}
+async function aboutPage(id) {
+  const r = await db.from('profiles').select('username, joined_at, name_changes').eq('id', id).single();
+  if (r.error) return say(r.error.message);
+  userPage('حول هذا الحساب', `<div class="box"><b dir="ltr">${esc(r.data.username)}</b>
+    <p>تاريخ الانضمام: ${new Date(r.data.joined_at).toLocaleDateString('ar', { year: 'numeric', month: 'long' })}</p>
+    <p>عدد مرات تغيير اسم المستخدم: ${Number(r.data.name_changes)}</p></div>`);
+}
+async function setHidden(id, kind) {
+  const r = await db.from('hidden').upsert({ owner_id: me.id, target_id: id, kind }, { ignoreDuplicates: true });
+  say(r.error ? r.error.message : kind === 'story' ? 'ما عاد يشوف قصصك' : 'تقيّد الحساب، رسائلو ما رح تطلعلك');
+}
+function shareUser() { share(location.origin + location.pathname); }
+function qrPage() {
+  userPage('رمز QR', '<div class="box"><div id="qr" style="background:#fff;padding:16px;margin:auto"></div><p style="text-align:center">امسح الرمز لفتح REVO</p></div>');
+  const draw = () => new QRCode($('qr'), { text: location.origin + location.pathname, width: 220, height: 220 });
+  if (window.QRCode) return draw();
+  const js = document.createElement('script');
+  js.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+  js.onload = draw;
+  document.body.appendChild(js);
 }
 async function blockUser(id) {
   if (!confirm('تحظر هالحساب؟ ما رح تشوفو منشورات بعض ولا يقدر يراسلك.')) return;
@@ -358,11 +402,15 @@ async function unblock(id) {
   r.error ? say(r.error.message) : blockedPage();
 }
 function reportPage(userId, postId) {
-  subPage('إبلاغ', `<select id="why"><option>محتوى مزعج</option><option>إساءة أو تنمّر</option><option>محتوى غير لائق</option><option>حساب مزيف أو احتيال</option></select>
-    <button class="go" onclick="sendReport('${esc(userId)}', ${postId ? Number(postId) : null})">إرسال البلاغ</button>`);
+  const why = ['محتوى غير مهم أو احتيالي', 'لا يعجبني فحسب', 'مضايقة أو تواصل غير مرغوب فيه', 'الانتحار أو إيذاء الذات أو اضطرابات الأكل', 'عنف أو كراهية أو استغلال', 'بيع أو ترويج عناصر محظورة', 'عُري أو نشاط جنسي', 'خداع أو احتيال', 'معلومات زائفة', 'ملف شخصي تم إنشاؤه بواسطة الذكاء الاصطناعي'];
+  tab = 'edit';
+  $('nav').style.display = 'none';
+  $('app').innerHTML = `<div class="top"><button onclick="go('home')" aria-label="إغلاق">✕</button><b>إبلاغ</b><button onclick="openUser('${esc(userId)}')" aria-label="رجوع">→</button></div>
+    <h3 style="text-align:center;padding:16px">ما الشيء الذي تريد الإبلاغ عنه؟</h3>
+    ${why.map(w => `<button class="rs" onclick="sendReport('${esc(userId)}', ${postId ? Number(postId) : null}, this.firstChild.textContent)"><span>${w}</span><span>‹</span></button>`).join('')}`;
 }
-async function sendReport(userId, postId) {
-  const r = await db.from('reports').insert({ user_id: userId, post_id: postId, reason: $('why').value });
+async function sendReport(userId, postId, reason) {
+  const r = await db.from('reports').insert({ user_id: userId, post_id: postId, reason });
   if (r.error) return say(r.error.message);
   say('وصل البلاغ');
   go('home');
@@ -380,15 +428,17 @@ async function deleteAccount() {
   location.reload();
 }
 async function editPage() {
-  const r = await db.from('profiles').select('display_name, bio').eq('id', me.id).single();
+  const r = await db.from('profiles').select('username, display_name, bio').eq('id', me.id).single();
   if (r.error) return say(r.error.message);
   subPage('تعديل الملف الشخصي', `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>
+    <label>اسم المستخدم (إنكليزي)<input id="uname" dir="ltr" maxlength="32"></label>
     <label>الاسم<input id="dname" maxlength="60" value="${esc(r.data.display_name)}"></label>
     <label>النبذة<input id="dbio" maxlength="280" value="${esc(r.data.bio)}"></label>
     <button class="go" onclick="saveProfile()">حفظ</button>`);
+  $('uname').value = r.data.username;
 }
 async function saveProfile() {
-  const r = await db.from('profiles').update({ display_name: $('dname').value.trim(), bio: $('dbio').value.trim() }).eq('id', me.id);
+  const r = await db.from('profiles').update({ username: $('uname').value.trim(), display_name: $('dname').value.trim(), bio: $('dbio').value.trim() }).eq('id', me.id);
   if (r.error) return say(r.error.message);
   go('me');
 }
@@ -549,10 +599,11 @@ async function share(url) {
   } catch { }
 }
 let cmPost = 0, cmButton = null;
-function closeComments() { $('cm').style.display = 'none'; }
+function closeComments() { $('cm').style.display = 'none'; $('cm').className = ''; }
 function openComments(id, btn) {
   cmPost = id;
   cmButton = btn;
+  $('cm').style.height = '';
   $('cm').style.display = 'flex';
   $('cm').innerHTML = `<div class="r"><b>التعليقات</b><button onclick="closeComments()" aria-label="إغلاق">✕</button></div><div id="cmList">…</div>
     <div class="r"><input id="cmText" maxlength="500" placeholder="اكتب تعليق" onkeydown="if(event.key==='Enter')addComment()"><button class="go" onclick="addComment()">نشر</button></div>`;
@@ -804,8 +855,11 @@ async function inboxPage() {
     .order('created_at', { ascending: false }).limit(200);
   if (r.error) return say(r.error.message);
   if (tab !== 'msg') return;
+  const h = await db.from('hidden').select('target_id').match({ owner_id: me.id, kind: 'restrict' });
+  if (tab !== 'msg') return;
+  const muted = new Set((h.data || []).map(x => x.target_id));
   const seen = new Map();
-  r.data.forEach(m => {
+  r.data.filter(m => !muted.has(m.sender_id)).forEach(m => {
     const other = m.sender_id === me.id ? m.b : m.a;
     if (!seen.has(other.id)) seen.set(other.id, { other, body: m.body });
   });
@@ -863,6 +917,10 @@ $('sv').onpointerup = e => {
   const box = $('sv').getBoundingClientRect();
   e.clientX > box.right - box.width / 4 ? prev() : next();
 };
+
+document.addEventListener('click', e => {
+  if ($('cm').className === 'menu' && !$('cm').contains(e.target)) closeComments();
+}, true);
 
 start();
 </script>
