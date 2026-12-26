@@ -97,6 +97,11 @@ article img,article video{height:58vh;object-fit:cover;background:#000}
 #cm.menu{top:calc(60px + env(safe-area-inset-top,0px));bottom:auto;left:10px;right:auto;margin:0;width:260px;height:auto;border-radius:20px;background:#1c1b24}
 #cm.menu button{width:100%;display:flex;gap:14px;align-items:center;background:none;border:0;text-align:start}
 .rs{display:flex;justify-content:space-between;align-items:center;background:none;border:0;border-radius:0;padding:16px;text-align:start}
+.ed{display:grid;gap:10px;padding:14px}
+.fl{display:block;border:1px solid #2a2735;border-radius:14px;padding:8px 12px;color:#999;font-size:13px}
+.fl input,.fl select{background:none;border:0;padding:4px 0;font-size:17px}
+.cam{display:grid;justify-items:center;gap:10px;color:#8ea2ff;cursor:pointer;padding:6px}.cam .av{width:90px;height:90px}
+.ln{background:none;border:0;border-top:1px solid #222;border-radius:0;color:#8ea2ff;text-align:start;padding:14px 0}
 </style>
 </head>
 <body>
@@ -301,7 +306,7 @@ let ptab = 'all';
 async function profilePage(id, posts, none) {
   const mine = id === me.id;
   const [u, followers, following, f] = await Promise.all([
-    db.from('profiles').select('username, avatar_url, display_name, bio').eq('id', id).single(),
+    db.from('profiles').select('username, avatar_url, display_name, bio, pronouns, link, ai_label').eq('id', id).single(),
     db.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', id),
     db.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', id),
     db.from('follows').select('following_id').eq('follower_id', me.id)
@@ -328,9 +333,11 @@ async function profilePage(id, posts, none) {
       ? `<span><button aria-label="القائمة" onclick="menuPage()">${I('<path d="M4 6h16M4 12h16M4 18h16"/>')}</button><span class="rmark">R</span></span>`
       : `<button onclick="userMenu('${esc(id)}')" aria-label="خيارات" style="font-size:26px">⋮</button>`}
       <b dir="ltr">${esc(u.data.username)}</b>${mine ? `<button aria-label="نشر" onclick="addPage()">${I(icon.plus)}</button>` : `<button onclick="goBack()" aria-label="رجوع">→</button>`}</div>
-    <div class="ph">${face(u.data.avatar_url)}<div><b>${esc(u.data.display_name || u.data.username)}</b>
+    <div class="ph">${face(u.data.avatar_url)}<div><b>${esc(u.data.display_name || u.data.username)}</b> <small>${esc(u.data.pronouns)}</small>
       <div class="stats"><span><b>${posts.length}</b><br>منشورات</span><span><b>${followers.count ?? 0}</b><br>المتابعون</span><span><b>${following.count ?? 0}</b><br>متابَعة</span></div></div></div>
     <p class="bio">${esc(u.data.bio)}</p>
+    ${/^https?:\/\//i.test(u.data.link || '') ? `<p class="bio"><a href="${esc(u.data.link)}" target="_blank" rel="noopener noreferrer nofollow" style="color:#8ea2ff">${esc(u.data.link)}</a></p>` : ''}
+    ${u.data.ai_label ? '<p class="bio" style="color:#999">ملف منشأ بالذكاء الاصطناعي</p>' : ''}
     <div class="btns">${mine
       ? `<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="shareMe()">مشاركة الملف الشخصي</button><button class="sq" aria-label="إضافة أشخاص" onclick="go('find')">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c1-8 13-8 14 0M19 7v6M16 10h6"/>')}</button>`
       : `<button class="${followed ? '' : 'go'}" onclick="this.disabled=true;follow('${esc(id)}',${followed})">${followed ? 'إلغاء المتابعة' : 'متابعة'}</button><button onclick="openChat('${esc(id)}')">مراسلة</button>`}</div>
@@ -453,20 +460,49 @@ async function deleteAccount() {
   await db.auth.signOut({ scope: 'local' });
   location.reload();
 }
+function editShell(title, body, back) {
+  tab = 'edit';
+  backFn = back;
+  $('nav').style.display = 'none';
+  $('app').innerHTML = `<div class="top" style="justify-content:flex-end;gap:16px"><b>${title}</b><button onclick="goBack()" aria-label="رجوع">→</button></div><div class="ed">${body}</div>`;
+}
 async function editPage() {
-  const r = await db.from('profiles').select('username, display_name, bio').eq('id', me.id).single();
+  const r = await db.from('profiles').select('username, display_name, bio, avatar_url, pronouns, link, ai_label').eq('id', me.id).single();
   if (r.error) return say(r.error.message);
-  subPage('تعديل الملف الشخصي', `<label>تغيير الصورة الشخصية<input type="file" accept="image/jpeg,image/png,image/webp" onchange="avatar(this)"></label>
-    <label>اسم المستخدم (إنكليزي)<input id="uname" dir="ltr" maxlength="32"></label>
-    <label>الاسم<input id="dname" maxlength="60" value="${esc(r.data.display_name)}"></label>
-    <label>النبذة<input id="dbio" maxlength="280" value="${esc(r.data.bio)}"></label>
-    <button class="go" onclick="saveProfile()">حفظ</button>`);
-  $('uname').value = r.data.username;
+  const p = r.data;
+  const field = (id, label, value, max) => `<label class="fl">${label}<input id="${id}" maxlength="${max}" value="${esc(value)}" dir="auto"></label>`;
+  editShell('تعديل الملف الشخصي', `<label class="cam">${face(p.avatar_url)}تعديل الصورة<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="avatar(this)"></label>
+    ${field('dname', 'الاسم', p.display_name, 60)}${field('uname', 'اسم المستخدم', p.username, 32)}${field('pron', 'الضمائر', p.pronouns, 30)}${field('dbio', 'السيرة الذاتية', p.bio, 280)}${field('dlink', 'إضافة رابط', p.link, 200)}
+    <label class="fl">الجنس (خاص، ما بيطلع للناس)<select id="gender">${['أفضّل عدم الرد', 'ذكر', 'أنثى'].map(g => `<option ${me.user_metadata?.gender === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+    <label style="display:flex;gap:10px;align-items:center"><span>ملف شخصي تم إنشاؤه بواسطة الذكاء الاصطناعي</span><input id="ai" type="checkbox" style="width:24px;height:24px;flex:none" ${p.ai_label ? 'checked' : ''}></label>
+    <button class="go" onclick="saveProfile()">حفظ</button>
+    <button class="ln" onclick="infoPage()">إعدادات المعلومات الشخصية</button>`, () => go('me'));
 }
 async function saveProfile() {
-  const r = await db.from('profiles').update({ username: $('uname').value.trim(), display_name: $('dname').value.trim(), bio: $('dbio').value.trim() }).eq('id', me.id);
-  if (r.error) return say(r.error.message);
+  let link = $('dlink').value.trim();
+  if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+  const r = await db.from('profiles').update({
+    username: $('uname').value.trim(), display_name: $('dname').value.trim(), bio: $('dbio').value.trim(),
+    pronouns: $('pron').value.trim(), link: link.slice(0, 200), ai_label: $('ai').checked
+  }).eq('id', me.id);
+  if (r.error) return say('ما انحفظ، يمكن اسم المستخدم مأخوذ أو فيه رموز');
+  const u = await db.auth.updateUser({ data: { gender: $('gender').value } });
+  if (u.data?.user) me = u.data.user;
+  say('انحفظ');
   go('me');
+}
+function infoPage() {
+  editShell('المعلومات الشخصية', `<label class="fl">الإيميل<input value="${esc(me.email)}" readonly dir="ltr"></label>
+    <label class="fl">كلمة سر جديدة (8 أحرف أو أكثر)<input id="np" type="password" dir="ltr" autocomplete="new-password"></label>
+    <button class="go" onclick="savePassword()">تغيير كلمة السر</button>`, () => editPage());
+}
+async function savePassword() {
+  const password = $('np').value;
+  if (password.length < 8) return say('كلمة السر قصيرة');
+  const r = await db.auth.updateUser({ password });
+  if (r.error) return say(r.error.message);
+  say('تغيّرت كلمة السر');
+  editPage();
 }
 async function shareMe() {
   const data = { title: 'REVO', url: userLink(me.id) };
