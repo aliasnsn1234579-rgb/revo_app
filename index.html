@@ -254,9 +254,7 @@ async function reelsPage(list) {
   const followed = new Set((f.data || []).map(x => x.following_id));
   $('app').innerHTML = list.length ? `<div class="feed">${list.map(p => {
     const liked = p.likes.some(l => l.user_id === me.id);
-    const media = p.audio_url
-      ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" loop></audio>`
-      : `<video src="${esc(p.media_url)}" loop playsinline preload="metadata"></video>`;
+    const media = mediaHtml(p);
     return `<section class="rl" data-id="${Number(p.id)}">${media}
       <div class="side"><button class="${liked ? 'liked' : ''}" data-like aria-label="إعجاب">${I(icon.heart)}<span>${p.likes.length}</span></button>${extra(p)}
       ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
@@ -265,10 +263,9 @@ async function reelsPage(list) {
       <p>${esc(p.caption)}</p>${p.song ? `<p>♫ ${esc(p.song)}</p>` : ''}<small>${esc([p.location, p.ai_label ? 'منشأ بـ AI' : ''].filter(Boolean).join(' · '))}</small></div></section>`;
   }).join('')}</div>` : '<h1>REVO</h1><p class="box">ما في ريلز لسا. اضغط + من الرئيسية وانشر فيديو.</p>';
   watcher = new IntersectionObserver(entries => entries.forEach(e => {
-    const m = e.target.querySelector('video,audio');
-    if (!m) return;
-    if (e.intersectionRatio >= .6) m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
-    else m.pause();
+    const all = [...e.target.querySelectorAll('video,audio')];
+    if (e.intersectionRatio >= .6) all.forEach(m => m.play().catch(() => { if (m.tagName === 'VIDEO') { m.muted = true; m.play().catch(() => {}); } }));
+    else all.forEach(m => m.pause());
   }), { threshold: [0, .6] });
   document.querySelectorAll('.rl').forEach(wire);
   const first = startId && document.querySelector(`.rl[data-id="${Number(startId)}"]`);
@@ -276,7 +273,8 @@ async function reelsPage(list) {
   startId = null;
 }
 function wire(box) {
-  const media = box.querySelector('video,audio');
+  const media = box.querySelector('audio') || box.querySelector('video');
+  const film = box.querySelector('audio') && box.querySelector('video');
   const heart = box.querySelector('[data-like]');
   let wait = 0, busy = false;
   async function setLike(want) {
@@ -322,6 +320,7 @@ function wire(box) {
       if (!media || !media.isConnected) return;
       if (media.muted) { media.muted = false; media.play(); }
       else media.paused ? media.play() : media.pause();
+      if (film) media.paused ? film.pause() : film.play();
     }, 280);
   };
   watcher.observe(box);
@@ -398,8 +397,8 @@ async function profilePage(id, posts, none) {
       <button class="${ptab === 'reel' ? 'on' : ''}" aria-label="ريلز" onclick="ptab='reel';feed()">${I(icon.reel)}</button>
       <button class="${ptab === 'reposts' ? 'on' : ''}" aria-label="إعادة النشر" onclick="ptab='reposts';feed()">${I('<path d="M17 3l4 4-4 4M21 7H8a4 4 0 0 0-4 4M7 21l-4-4 4-4M3 17h13a4 4 0 0 0 4-4"/>')}</button>
       ${mine ? `<button class="${ptab === 'saves' ? 'on' : ''}" aria-label="المحفوظات" onclick="ptab='saves';feed()">${I('<path d="M6 3h12v18l-6-5-6 5z"/>')}</button>` : ''}</div>
-    <div class="grid">${show.map(p => p.kind === 'reel' && !p.audio_url
-      ? `<video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata"></video>`
+    <div class="grid">${show.map(p => isVideo(p.media_url)
+      ? `<span><video src="${esc(p.media_url)}#t=0.1" playsinline loop preload="metadata" ${p.audio_url ? 'muted' : ''} style="width:100%;height:100%;object-fit:cover"></video>${p.audio_url ? `<audio src="${esc(p.audio_url)}" loop></audio>` : ''}</span>`
       : `<span><img src="${esc(p.media_url)}" alt="" style="width:100%;height:100%;object-fit:cover">${p.audio_url ? `<audio src="${esc(p.audio_url)}" loop></audio>` : ''}</span>`).join('')}</div>${show.length ? '' : none}`;
 }
 
@@ -410,7 +409,7 @@ function subPage(title, body) {
   $('app').innerHTML = `<div class="top"><button onclick="goBack()" aria-label="رجوع">←</button><b>${title}</b><span></span></div><div class="box">${body}</div>`;
 }
 function menuPage() {
-  subPage('القائمة', '<button onclick="editPage()">تعديل الملف الشخصي</button><button onclick="blockedPage()">الحسابات المحظورة</button><button onclick="logout()">تسجيل الخروج</button><button onclick="deletePage()" style="color:#ff6b7f">حذف الحساب</button>');
+  subPage('القائمة', `<button onclick="editPage()">تعديل الملف الشخصي</button>${me.email === 'aboomar12zx@gmail.com' ? '<button onclick="reportsPage()">البلاغات (للمدير)</button>' : ''}<button onclick="blockedPage()">الحسابات المحظورة</button><button onclick="logout()">تسجيل الخروج</button><button onclick="deletePage()" style="color:#ff6b7f">حذف الحساب</button>`);
 }
 async function userMenu(id) {
   cmPost = 0;
@@ -471,6 +470,27 @@ async function blockUser(id) {
   await db.from('follows').delete().match({ follower_id: me.id, following_id: id });
   say('انحظر الحساب');
   go('home');
+}
+async function reportsPage() {
+  const r = await db.from('reports')
+    .select('*, u:profiles!reports_user_id_fkey(username), w:profiles!reports_reporter_id_fkey(username), p:posts(media_url, caption, kind)')
+    .order('created_at', { ascending: false }).limit(50);
+  if (r.error) return say(r.error.message);
+  subPage('البلاغات', r.data.map(x => `<div style="border-bottom:1px solid #2a1248;padding-bottom:10px;display:grid;gap:6px">
+    <b>${esc(x.reason)}</b><span>على: ${esc(x.u?.username)} · من: ${esc(x.w?.username)}</span>
+    ${x.p ? `<a href="${esc(x.p.media_url)}" target="_blank" rel="noopener" style="color:#8ea2ff">فتح المحتوى</a><span>${esc(x.p.caption)}</span>
+    <button onclick="removeReported(${Number(x.post_id)})" style="color:#ff6b7f">حذف المنشور</button>` : ''}
+    <button onclick="ignoreReport(${Number(x.id)})">تجاهل البلاغ</button></div>`).join('') || '<p>ما في بلاغات.</p>');
+}
+async function removeReported(id) {
+  if (!confirm('تحذف المنشور نهائياً؟')) return;
+  await db.from('reports').delete().eq('post_id', id);
+  const r = await db.from('posts').delete().eq('id', id);
+  r.error ? say(r.error.message) : reportsPage();
+}
+async function ignoreReport(id) {
+  const r = await db.from('reports').delete().eq('id', id);
+  r.error ? say(r.error.message) : reportsPage();
 }
 async function blockedPage() {
   const r = await db.from('blocks').select('blocked_id, profiles!blocks_blocked_id_fkey(username, avatar_url)').eq('blocker_id', me.id);
@@ -639,7 +659,7 @@ function nextStep() {
   $('app').innerHTML = `<div class="post2">${head}${preview}
     ${video ? '' : '<div class="box"><button onclick="editor()">✎ تعديل الصورة: كتابة، صور، فلاتر</button></div>'}
     <div class="box"><input id="caption" placeholder="إضافة شرح توضيحي…" maxlength="500"></div>
-    ${video ? '' : '<div class="box"><button id="mus" onclick="musicPage()">♫ إضافة موسيقى</button></div>'}
+    <div class="box"><button id="mus" class="go" onclick="musicPage()">♫ إضافة موسيقى</button></div>
     ${row(icon.user, 'إشارة إلى الأشخاص', '<input id="tq" placeholder="اكتب اسم المستخدم" oninput="findTags()"><div id="tl"></div>')}
     ${row('<path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><circle cx="12" cy="9" r="2.500"/>', 'إضافة موقع', '<input id="loc" maxlength="80" placeholder="اسم المكان">')}
     ${sw('<path d="M5 5h10M5 5v14h14V9M18 2v6M15 5h6"/>', 'إضافة علامة AI', 'ailab')}
@@ -691,7 +711,7 @@ async function send(item, kind, caption, tune, video, more) {
     const audio = tune || null;
     const r = kind === 'قصة'
       ? await db.from('stories').insert({ media_url: url, is_video: video })
-      : await db.from('posts').insert({ kind: kind === 'ريلز' || audio ? 'reel' : 'post', caption, media_url: url, audio_url: audio, ...more });
+      : await db.from('posts').insert({ kind: kind === 'ريلز' ? 'reel' : 'post', caption, media_url: url, audio_url: audio, ...more });
     if (r.error) throw r.error;
     say('انتشر');
     if (tab === 'home') feed();
@@ -703,11 +723,16 @@ async function send(item, kind, caption, tune, video, more) {
 }
 window.onbeforeunload = () => uploading ? true : undefined;
 
+const isVideo = url => /\.(mp4|webm|mov|quicktime)$/i.test(url || '');
+function mediaHtml(p) {
+  const main = isVideo(p.media_url)
+    ? `<video src="${esc(p.media_url)}" playsinline loop preload="metadata" ${p.audio_url ? 'muted' : ''}></video>`
+    : `<img src="${esc(p.media_url)}" alt="">`;
+  return main + (p.audio_url ? `<audio src="${esc(p.audio_url)}" loop></audio>` : '');
+}
 function card(p) {
   const liked = p.likes.some(l => l.user_id === me.id);
-  const media = p.kind === 'reel'
-    ? (p.audio_url ? `<img src="${esc(p.media_url)}" alt=""><audio src="${esc(p.audio_url)}" ></audio>` : `<video src="${esc(p.media_url)}" playsinline loop preload="metadata"></video>`)
-    : `<img src="${esc(p.media_url)}" alt="" loading="lazy">`;
+  const media = mediaHtml(p);
   return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<span><b>${esc(p.profiles?.username)}</b><br><small style="color:#999">${esc([p.location, p.ai_label ? 'منشأ بـ AI' : ''].filter(Boolean).join(' · '))}</small></span></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>${extra(p)}
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
@@ -843,12 +868,11 @@ let homeWatch;
 function autoPlay() {
   homeWatch?.disconnect();
   homeWatch = new IntersectionObserver(list => list.forEach(x => {
-    const m = x.target.querySelector('video, audio');
-    if (!m) return;
+    const all = [...x.target.querySelectorAll('video, audio')];
+    if (!all.length) return;
     if (x.intersectionRatio >= .6 && $('sv').style.display !== 'block') {
-      m.loop = true;
-      m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
-    } else m.pause();
+      all.forEach(m => { m.loop = true; m.play().catch(() => { if (m.tagName === 'VIDEO') { m.muted = true; m.play().catch(() => {}); } }); });
+    } else all.forEach(m => m.pause());
   }), { threshold: [0, .6] });
   document.querySelectorAll('article').forEach(a => homeWatch.observe(a));
 }
