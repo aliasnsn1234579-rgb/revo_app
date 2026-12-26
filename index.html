@@ -148,12 +148,48 @@ function loginPage() {
     <input id="email" type="email" placeholder="الإيميل" dir="ltr">
     <input id="pass" type="password" placeholder="كلمة السر (6 أحرف أو أكثر)" dir="ltr">
     <button class="go" onclick="auth(false)">تسجيل الدخول</button>
-    <button onclick="auth(true)">إنشاء حساب جديد</button></div>`);
+    <button onclick="signupPage()">إنشاء حساب جديد</button></div>`);
+}
+function arabic(m) {
+  if (/invalid login/i.test(m)) return 'الإيميل أو كلمة السر غلط. إذا ما عندك حساب اضغط إنشاء حساب';
+  if (/already registered/i.test(m)) return 'هالإيميل إلو حساب، سجّل دخول';
+  if (/not confirmed/i.test(m)) return 'الإيميل لسا ما تأكّد';
+  if (/rate limit|security purposes/i.test(m)) return 'محاولات كتيرة، استنى شوي وجرّب';
+  if (/password/i.test(m)) return 'كلمة السر ضعيفة أو قصيرة';
+  if (/email|anonymous/i.test(m)) return 'اكتب إيميل صحيح وكلمة سر';
+  if (/fetch|network/i.test(m)) return 'ما في اتصال، تأكد من النت';
+  return m;
+}
+function signupPage() {
+  page(`<div class="box"><b>إنشاء حساب جديد</b>
+    <input id="email" type="email" placeholder="الإيميل" dir="ltr" autocomplete="email">
+    <input id="pass" type="password" placeholder="كلمة سر جديدة (8 أحرف أو أكثر)" dir="ltr" autocomplete="new-password">
+    <input id="pass2" type="password" placeholder="أعد كلمة السر" dir="ltr" autocomplete="new-password">
+    <input id="newname" placeholder="اسم المستخدم بالإنكليزي" dir="ltr" maxlength="32">
+    <button class="go" id="make" onclick="signUp()">إنشاء الحساب</button>
+    <button onclick="loginPage()">عندي حساب، تسجيل الدخول</button></div>`);
+}
+async function signUp() {
+  const email = $('email').value.trim(), password = $('pass').value, username = $('newname').value.trim();
+  if (!email.includes('@')) return say('اكتب إيميل صحيح');
+  if (password.length < 8) return say('كلمة السر لازم 8 أحرف أو أكثر');
+  if (password !== $('pass2').value) return say('كلمتين السر مو متل بعض');
+  if (!/^[a-zA-Z0-9_.]{2,32}$/.test(username)) return say('اسم المستخدم: أحرف إنكليزية وأرقام و _ بس، بدون فراغ');
+  $('make').disabled = true;
+  const r = await db.auth.signUp({ email, password });
+  if (r.error || !r.data.session) {
+    $('make').disabled = false;
+    return say(r.error ? arabic(r.error.message) : 'الحساب بدو تأكيد من الإيميل');
+  }
+  me = r.data.user;
+  const p = await db.from('profiles').insert({ id: me.id, username });
+  if (p.error) { namePage(); return say('الاسم مأخوذ، اختار غيرو'); }
+  feed();
 }
 async function auth(isNew) {
   const creds = { email: $('email').value.trim(), password: $('pass').value };
   const r = isNew ? await db.auth.signUp(creds) : await db.auth.signInWithPassword(creds);
-  if (r.error) return say(r.error.message);
+  if (r.error) return say(arabic(r.error.message));
   if (!r.data.session) return say('افتح إيميلك وأكّد الحساب، بعدين سجّل دخول');
   start();
 }
