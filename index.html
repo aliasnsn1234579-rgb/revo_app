@@ -108,12 +108,18 @@ article img,article video{height:58vh;object-fit:cover;background:#000}
 .row.sw{display:flex;gap:12px;align-items:center}.row.sw input{width:24px;height:24px;margin-inline-start:auto;flex:none}
 .share{position:fixed;bottom:0;inset-inline:0;max-width:470px;margin:auto;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));background:#000}
 [hidden]{display:none!important}
+#ov{position:fixed;inset:0;z-index:8;background:#000;display:none;overflow:auto;max-width:470px;margin:auto;padding:env(safe-area-inset-top,0px) 10px calc(20px + env(safe-area-inset-bottom,0px))}
+#cv{display:block;max-width:100%;max-height:50vh;margin:auto;touch-action:none}
+.tb{display:flex;gap:6px;overflow-x:auto;padding:8px 0;align-items:center}.tb>*{width:auto;flex:none}.tb input[type=color]{width:44px;height:40px;padding:2px}
+.sl{display:flex;gap:8px;align-items:center;font-size:13px}.sl span{width:64px}.sl input{flex:1;padding:0;accent-color:#8340d6}
+.sg{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #2a1248}.sg img{width:52px;height:52px;border-radius:8px;object-fit:cover}.sg span{flex:1;min-width:0}.sg button{width:auto}
 </style>
 </head>
 <body>
 <main id="app"><h1>REVO</h1></main>
 <nav id="nav"></nav>
 <div id="sv"></div>
+<div id="ov"></div>
 <div id="cm"></div>
 <div id="up" role="status"></div>
 <input id="storyFile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden onchange="addStory(this)">
@@ -239,7 +245,7 @@ function nav() {
   $('nav').innerHTML = [['me', 'user', 'حسابي'], ['find', 'find', 'استكشاف'], ['msg', 'send', 'الرسائل'], ['reels', 'reel', 'ريلز'], ['home', 'home', 'الرئيسية']]
     .map(([t, i, label]) => `<button class="${tab === t ? 'on' : ''}" aria-label="${label}" onclick="${`go('${t}')`}">${I(icon[i])}</button>`).join('');
 }
-function go(t) { closeComments(); backFn = null; if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
+function go(t) { closeOv(); closeComments(); backFn = null; if ($('sv').style.display === 'block') shut(); tab = t; feed(); scrollTo(0, 0); }
 
 let watcher, startId = null;
 async function reelsPage(list) {
@@ -256,7 +262,7 @@ async function reelsPage(list) {
       ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
       <div class="info"><div><span onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}</span><b onclick="openUser('${esc(p.user_id)}')">${esc(p.profiles?.username)}</b>
       ${p.user_id === me.id ? '' : `<button data-follow="${esc(p.user_id)}">${followed.has(p.user_id) ? 'متابَع' : 'متابعة'}</button>`}</div>
-      <p>${esc(p.caption)}</p><small>${esc([p.location, p.ai_label ? 'منشأ بـ AI' : ''].filter(Boolean).join(' · '))}</small></div></section>`;
+      <p>${esc(p.caption)}</p>${p.song ? `<p>♫ ${esc(p.song)}</p>` : ''}<small>${esc([p.location, p.ai_label ? 'منشأ بـ AI' : ''].filter(Boolean).join(' · '))}</small></div></section>`;
   }).join('')}</div>` : '<h1>REVO</h1><p class="box">ما في ريلز لسا. اضغط + من الرئيسية وانشر فيديو.</p>';
   watcher = new IntersectionObserver(entries => entries.forEach(e => {
     const m = e.target.querySelector('video,audio');
@@ -621,6 +627,7 @@ function nextStep() {
   const video = x.file.type.startsWith('video');
   backFn = () => addPage();
   tags = new Set();
+  song = null;
   const preview = video ? `<video class="prev" src="${x.url}" autoplay muted loop playsinline></video>` : `<img class="prev" src="${x.url}" alt="">`;
   const head = `<div class="top" style="justify-content:flex-end;gap:16px"><b>${titles[mode]}</b><button onclick="goBack()" aria-label="رجوع">→</button></div>`;
   if (mode === 'قصة') {
@@ -630,8 +637,9 @@ function nextStep() {
   const row = (icon2, label, body) => `<details class="row"><summary>${I(icon2)}<span>${label}</span></summary>${body}</details>`;
   const sw = (icon2, label, id) => `<label class="row sw">${I(icon2)}<span>${label}</span><input type="checkbox" id="${id}"></label>`;
   $('app').innerHTML = `<div class="post2">${head}${preview}
+    ${video ? '' : '<div class="box"><button onclick="editor()">✎ تعديل الصورة: كتابة، صور، فلاتر</button></div>'}
     <div class="box"><input id="caption" placeholder="إضافة شرح توضيحي…" maxlength="500"></div>
-    ${video ? '' : row('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', 'إضافة موسيقى (بتصير ريلز)', '<input id="tune" type="file" accept="audio/mpeg,audio/mp4,audio/ogg">')}
+    ${video ? '' : '<div class="box"><button id="mus" onclick="musicPage()">♫ إضافة موسيقى</button></div>'}
     ${row(icon.user, 'إشارة إلى الأشخاص', '<input id="tq" placeholder="اكتب اسم المستخدم" oninput="findTags()"><div id="tl"></div>')}
     ${row('<path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><circle cx="12" cy="9" r="2.500"/>', 'إضافة موقع', '<input id="loc" maxlength="80" placeholder="اسم المكان">')}
     ${sw('<path d="M5 5h10M5 5v14h14V9M18 2v6M15 5h6"/>', 'إضافة علامة AI', 'ailab')}
@@ -660,14 +668,16 @@ function publish() {
   const caption = [$('caption')?.value.trim(), [...tags].map(n => '@' + n).join(' ')].filter(Boolean).join(' ').slice(0, 1000);
   const more = kind === 'قصة' ? {} : {
     location: $('loc').value.trim(), ai_label: $('ailab').checked, profile_only: $('ponly').checked,
-    audience: $('aud').value, no_comments: $('nocm').checked
+    audience: $('aud').value, no_comments: $('nocm').checked,
+    song: song ? song.label : null
   };
-  if (kind === 'ريلز' && !video && !tune) return say('أضف نغمة للصورة');
-  if (f.size > 20 * 1024 * 1024 || tune?.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
+  const music = song ? song.url : null;
+  if (kind === 'ريلز' && !video && !song) return say('أضف نغمة للصورة');
+  if (f.size > 20 * 1024 * 1024) return say('الملف أكبر من 20 ميجا');
   picked.splice(sel, 1);
   sel = -1;
   go('home');
-  send(item, kind, caption, tune, video, more);
+  send(item, kind, caption, music, video, more);
 }
 function progress(d) {
   uploading += d;
@@ -678,7 +688,7 @@ async function send(item, kind, caption, tune, video, more) {
   progress(1);
   try {
     const url = await upload(item.file, 'media');
-    const audio = tune ? await upload(tune, 'tune') : null;
+    const audio = tune || null;
     const r = kind === 'قصة'
       ? await db.from('stories').insert({ media_url: url, is_video: video })
       : await db.from('posts').insert({ kind: kind === 'ريلز' || audio ? 'reel' : 'post', caption, media_url: url, audio_url: audio, ...more });
@@ -701,7 +711,7 @@ function card(p) {
   return `<article data-id="${Number(p.id)}" data-reel="${p.kind === 'reel' ? 1 : 0}"><header onclick="openUser('${esc(p.user_id)}')">${face(p.profiles?.avatar_url)}<span><b>${esc(p.profiles?.username)}</b><br><small style="color:#999">${esc([p.location, p.ai_label ? 'منشأ بـ AI' : ''].filter(Boolean).join(' · '))}</small></span></header>${media}
     <div class="acts"><button class="${liked ? 'liked' : ''}" aria-label="إعجاب" onclick="like(this,${Number(p.id)})">${I(icon.heart)} <span>${p.likes.length}</span></button>${extra(p)}
     ${p.user_id === me.id ? `<button onclick="removePost(${Number(p.id)})">حذف</button>` : `<button onclick="reportPage('${esc(p.user_id)}', ${Number(p.id)})">إبلاغ</button>`}</div>
-    <p>${esc(p.caption)}</p></article>`;
+    ${p.song ? `<p>♫ ${esc(p.song)}</p>` : ''}<p>${esc(p.caption)}</p></article>`;
 }
 
 function extra(p) {
@@ -855,6 +865,7 @@ function goBack() {
   step ? step() : go('home');
 }
 window.onpopstate = () => {
+  if ($('ov').style.display === 'block') return closeOv();
   if ($('cm').style.display === 'flex') return closeComments();
   if ($('sv').style.display === 'block') return shut();
   if (tab !== 'home') return goBack();
@@ -1063,6 +1074,183 @@ $('sv').onpointerup = e => {
 document.addEventListener('click', e => {
   if ($('cm').className === 'menu' && !$('cm').contains(e.target)) closeComments();
 }, true);
+
+function closeOv() { $('ov').style.display = 'none'; $('ov').innerHTML = ''; }
+function openOv(title, body) {
+  $('ov').style.display = 'block';
+  $('ov').innerHTML = `<div class="top"><button onclick="closeOv()">✕</button><b>${title}</b><span></span></div>${body}`;
+}
+// يعيد المقطع المختار من الأغنية
+document.addEventListener('timeupdate', e => {
+  const m = /#t=([\d.]+),([\d.]+)/.exec(e.target.src || '');
+  if (m && (e.target.currentTime >= +m[2] || e.target.currentTime < +m[1] - 1)) e.target.currentTime = +m[1];
+}, true);
+
+/* مكتبة الموسيقى */
+let song = null, songs = [];
+const player = new Audio();
+function musicPage() {
+  const admin = me.email === 'aboomar12zx@gmail.com';
+  openOv('إضافة موسيقى', `<input id="sq" placeholder="ابحث عن أغنية أو فنان" oninput="findSongs()"><div id="sl"></div>
+    ${admin ? `<details class="row"><summary>إضافة أغنية للمكتبة (للمدير)</summary><input id="st" placeholder="اسم الأغنية"><input id="sa" placeholder="الفنان">
+    <label>صورة الغلاف<input id="sc" type="file" accept="image/jpeg,image/png,image/webp"></label><label>ملف الصوت<input id="sf" type="file" accept="audio/mpeg,audio/mp4,audio/ogg"></label>
+    <button class="go" onclick="addSong(this)">إضافة</button></details>` : ''}`);
+  findSongs();
+}
+async function findSongs() {
+  const q = $('sq').value.trim().replace(/[,()%]/g, '');
+  let query = db.from('songs').select('*').order('title').limit(30);
+  if (q) query = query.or(`title.ilike.%${q}%,artist.ilike.%${q}%`);
+  const r = await query;
+  if (r.error) return say(r.error.message);
+  if (!$('sl')) return;
+  songs = r.data;
+  $('sl').innerHTML = songs.map((x, i) => `<div class="sg"><img src="${esc(x.cover_url)}" alt=""><span><b>${esc(x.title)}</b><br>${esc(x.artist)}</span>
+    <button onclick="preview(${i})" aria-label="استماع">▶</button><button class="go" onclick="clip(${i})">اختيار</button></div>`).join('') || '<p class="box">ما في أغاني.</p>';
+}
+function preview(i) {
+  const url = songs[i].audio_url;
+  if (player.src === url && !player.paused) return player.pause();
+  player.src = url;
+  player.play();
+}
+function clip(i) {
+  const x = songs[i];
+  player.src = x.audio_url;
+  player.onloadedmetadata = () => {
+    player.onloadedmetadata = null;
+    if (!$('sl')) return;
+    $('sl').innerHTML = `<p class="box">${esc(x.title)}: حدد بداية المقطع (15 ثانية)</p><div class="sl"><span id="sec">0 ث</span>
+      <input id="from" type="range" min="0" max="${Math.max(0, Math.floor(player.duration - 15))}" value="0"></div><button class="go" id="use">استخدام هالمقطع</button>`;
+    $('from').oninput = () => { $('sec').textContent = $('from').value + ' ث'; };
+    $('from').onchange = () => { player.currentTime = +$('from').value; player.play(); };
+    $('use').onclick = () => {
+      const a = +$('from').value;
+      song = { url: `${x.audio_url}#t=${a},${a + 15}`, label: `${x.title} - ${x.artist}` };
+      player.pause();
+      closeOv();
+      $('mus').textContent = '♫ ' + song.label;
+    };
+  };
+}
+async function addSong(btn) {
+  const title = $('st').value.trim(), artist = $('sa').value.trim(), c = $('sc').files[0], a = $('sf').files[0];
+  if (!title || !artist || !c || !a) return say('عبّي كل الخانات');
+  btn.disabled = true;
+  try {
+    const r = await db.from('songs').insert({ title, artist, cover_url: await upload(c, 'cover'), audio_url: await upload(a, 'song') });
+    if (r.error) throw r.error;
+    say('انضافت الأغنية');
+    musicPage();
+  } catch (e) { btn.disabled = false; say(e.message); }
+}
+
+/* محرر الصور */
+let ed, base;
+const presets = { 'بدون': '', 'أبيض وأسود': 'grayscale(1)', 'قديم': 'sepia(.7)', 'حيوي': 'saturate(1.6) contrast(1.1)', 'ناعم': 'brightness(1.1) contrast(.9)', 'بنفسجي': 'hue-rotate(35deg) saturate(1.2)' };
+function editor() {
+  ed = { bright: 100, con: 100, sat: 100, warm: 0, tint: 0, sharp: 0, rot: 0, preset: '', items: [], cur: -1 };
+  const slider = (k, label, min, max) => `<label class="sl"><span>${label}</span><input type="range" min="${min}" max="${max}" value="${ed[k]}" oninput="ed.${k}=+this.value;draw()"></label>`;
+  openOv('تعديل الصورة', `<canvas id="cv"></canvas>
+    <div class="tb">${Object.keys(presets).map(n => `<button onclick="ed.preset='${n}';draw()">${n}</button>`).join('')}</div>
+    <div class="tb"><input id="tx" placeholder="اكتب هنا" style="width:140px"><input id="col" type="color" value="#ffffff" aria-label="لون الخط"><input id="bg" type="color" value="#6d24c9" aria-label="لون الخلفية">
+    <label><input id="usebg" type="checkbox" style="width:auto"> خلفية</label><select id="font"><option value="sans-serif">عادي</option><option value="serif">كلاسيك</option><option value="cursive">يدوي</option><option value="Ewert">Ewert</option><option value="'Cinzel Decorative'">مزخرف</option></select></div>
+    <div class="tb"><button onclick="addText()">+ كتابة</button><label class="go" style="padding:10px;border-radius:12px">+ صورة فوق<input type="file" accept="image/*" hidden onchange="addPic(this)"></label><button onclick="ed.items.splice(ed.cur,1);ed.cur=ed.items.length-1;draw()">حذف العنصر</button></div>
+    <label class="sl"><span>الحجم</span><input type="range" min="3" max="60" value="10" oninput="if(ed.items[ed.cur]){ed.items[ed.cur].size=this.value/100;draw()}"></label>
+    ${slider('bright', 'السطوع', 40, 180)}${slider('con', 'التباين', 40, 180)}${slider('sat', 'الألوان', 0, 220)}${slider('warm', 'الدفء', -100, 100)}${slider('tint', 'الصبغة', -100, 100)}${slider('sharp', 'الحدة', 0, 100)}${slider('rot', 'الميلان', -45, 45)}
+    <button class="go" onclick="saveEdit()">تم</button>`);
+  base = new Image();
+  base.onload = () => {
+    const k = Math.min(1, 1080 / Math.max(base.width, base.height));
+    $('cv').width = base.width * k;
+    $('cv').height = base.height * k;
+    draw();
+    drag();
+  };
+  base.src = picked[sel].url;
+}
+function draw() {
+  const c = $('cv');
+  if (!c) return;
+  const g = c.getContext('2d', { willReadFrequently: true }), w = c.width, h = c.height;
+  const a = ed.rot * Math.PI / 180, zoom = Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)) * Math.max(w / h, h / w);
+  g.clearRect(0, 0, w, h);
+  g.save();
+  g.filter = `brightness(${ed.bright}%) contrast(${ed.con}%) saturate(${ed.sat}%) ${presets[ed.preset] || ''}`;
+  g.translate(w / 2, h / 2);
+  g.rotate(a);
+  g.drawImage(base, -w * zoom / 2, -h * zoom / 2, w * zoom, h * zoom);
+  g.restore();
+  for (const [v, plus, minus] of [[ed.warm, '#ff8a00', '#0066ff'], [ed.tint, '#ff00aa', '#00cc55']]) {
+    if (!v) continue;
+    g.globalCompositeOperation = 'soft-light';
+    g.globalAlpha = Math.abs(v) / 100;
+    g.fillStyle = v > 0 ? plus : minus;
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+  }
+  if (ed.sharp) {
+    const img = g.getImageData(0, 0, w, h), d = img.data, o = d.slice(), k = ed.sharp / 150, row = w * 4;
+    for (let p = row + 4; p < d.length - row - 4; p++) {
+      if (p % 4 !== 3) d[p] = o[p] * (1 + 4 * k) - k * (o[p - 4] + o[p + 4] + o[p - row] + o[p + row]);
+    }
+    g.putImageData(img, 0, 0);
+  }
+  for (const it of ed.items) {
+    const x = it.x * w, y = it.y * h, size = it.size * w;
+    if (it.img) { g.drawImage(it.img, x - size, y - size * it.img.height / it.img.width, size * 2, size * 2 * it.img.height / it.img.width); continue; }
+    g.font = `bold ${size}px ${it.font}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.direction = 'rtl';
+    if (it.bg) {
+      const tw = g.measureText(it.text).width;
+      g.fillStyle = it.bg;
+      g.fillRect(x - tw / 2 - size * .3, y - size * .7, tw + size * .6, size * 1.4);
+    }
+    g.fillStyle = it.color;
+    g.fillText(it.text, x, y);
+  }
+}
+function addText() {
+  const text = $('tx').value.trim();
+  if (!text) return say('اكتب الكلمة أول');
+  ed.items.push({ text, color: $('col').value, bg: $('usebg').checked ? $('bg').value : '', font: $('font').value, x: .5, y: .5, size: .1 });
+  ed.cur = ed.items.length - 1;
+  $('tx').value = '';
+  draw();
+}
+function addPic(input) {
+  if (!input.files[0]) return;
+  const img = new Image();
+  img.onload = () => { ed.items.push({ img, x: .5, y: .5, size: .2 }); ed.cur = ed.items.length - 1; draw(); };
+  img.src = URL.createObjectURL(input.files[0]);
+  input.value = '';
+}
+function drag() {
+  const c = $('cv');
+  let on = false;
+  const at = e => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+  c.onpointerdown = e => {
+    const [x, y] = at(e);
+    let best = -1, dist = 9;
+    ed.items.forEach((it, i) => { const d = Math.hypot(it.x - x, it.y - y); if (d < dist) { dist = d; best = i; } });
+    ed.cur = best;
+    on = best >= 0;
+    c.setPointerCapture(e.pointerId);
+  };
+  c.onpointermove = e => { if (on) { [ed.items[ed.cur].x, ed.items[ed.cur].y] = at(e); if (!ed.sharp) draw(); } };
+  c.onpointerup = () => { on = false; draw(); };
+}
+function saveEdit() {
+  $('cv').toBlob(blob => {
+    const file = new File([blob], 'edit.jpg', { type: 'image/jpeg' });
+    picked[sel] = { file, url: URL.createObjectURL(file) };
+    closeOv();
+    $('app').querySelector('.prev').src = picked[sel].url;
+  }, 'image/jpeg', .9);
+}
 
 start();
 </script>
